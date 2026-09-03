@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
+import { QrModal } from '../components/QrModal';
 import { useCreatePaste } from '../hooks/useCreatePaste';
 import { APP_CONFIG, DEFAULT_EXPIRATION } from '../config/app';
 import type { ExpirationValue } from '../config/app';
@@ -11,6 +12,7 @@ import { formatCharacterCount, formatByteSize } from '../lib/format';
 export function HomePage() {
   const [content, setContent] = useState('');
   const [expiration, setExpiration] = useState<ExpirationValue>(DEFAULT_EXPIRATION);
+  const [showQr, setShowQr] = useState(false);
   const { create, loading, error, result, reset } = useCreatePaste();
 
   const byteSize = new TextEncoder().encode(content).length;
@@ -22,23 +24,18 @@ export function HomePage() {
     await create(content, expiration);
   };
 
-  const handleCreateAnother = () => {
+  const handleCreateAnother = useCallback(() => {
     setContent('');
     setExpiration(DEFAULT_EXPIRATION);
     reset();
-  };
+    setShowQr(false);
+  }, [reset]);
 
-  if (result) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
-        <ResultCard
-          id={result.id}
-          expiresAt={result.expiresAt}
-          onCreateAnother={handleCreateAnother}
-        />
-      </div>
-    );
-  }
+  const handleContentChange = useCallback((value: string) => {
+    setContent(value);
+  }, []);
+
+  const isCreated = !!result;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
@@ -54,7 +51,7 @@ export function HomePage() {
         </div>
 
         {/* Editor */}
-        <TextEditor value={content} onChange={setContent} disabled={loading} />
+        <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} />
 
         {/* Editor info bar */}
         <div
@@ -73,19 +70,20 @@ export function HomePage() {
           <ExpirationSelector
             value={expiration}
             onChange={setExpiration}
-            disabled={loading}
+            disabled={loading || isCreated}
           />
           <div className="flex items-center gap-3">
             <CreateButton
               onClick={handleCreate}
               loading={loading}
-              disabled={isEmpty || isOverLimit}
+              disabled={isEmpty || isOverLimit || isCreated}
             />
             <button
               type="button"
-              disabled
-              className="inline-flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
-              title="Create a link first"
+              disabled={!isCreated}
+              onClick={() => setShowQr(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+              title={!isCreated ? 'Create a link first' : 'Generate QR Code'}
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
@@ -101,7 +99,24 @@ export function HomePage() {
             <p className="text-sm text-red-700">{error}</p>
           </div>
         )}
+
+        {/* Result Section */}
+        {result && (
+          <ResultCard
+            id={result.id}
+            onCreateAnother={handleCreateAnother}
+          />
+        )}
       </div>
+
+      {/* QR Modal */}
+      {showQr && result && (
+        <QrModal
+          url={`${window.location.origin}/${result.id}`}
+          pasteId={result.id}
+          onClose={() => setShowQr(false)}
+        />
+      )}
     </div>
   );
 }
