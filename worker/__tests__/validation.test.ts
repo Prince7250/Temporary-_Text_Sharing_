@@ -54,16 +54,17 @@ describe('validateExpiration', () => {
 });
 
 describe('validateId', () => {
-  it('accepts valid 8-character Base62 IDs', () => {
-    expect(validateId('abcdEFGH')).toBe(true);
-    expect(validateId('12345678')).toBe(true);
+  it('accepts valid 8-12 character Base62 IDs', () => {
     expect(validateId('aB3dE6gH')).toBe(true);
+    expect(validateId('12345678')).toBe(true);
+    expect(validateId('abcdefgh')).toBe(true);
+    expect(validateId('A1b2C3d4E5f6')).toBe(true);
   });
 
   it('rejects invalid IDs', () => {
     expect(validateId('')).toBe(false);
     expect(validateId('short')).toBe(false);
-    expect(validateId('toolongid9')).toBe(false);
+    expect(validateId('toolongid1234')).toBe(false);
     expect(validateId('ab-cd_ef')).toBe(false);
     expect(validateId('abc!@#$%')).toBe(false);
     expect(validateId('../path')).toBe(false);

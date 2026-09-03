@@ -46,7 +46,7 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
 
 export async function handleGetPaste(id: string, env: Env): Promise<Response> {
   if (!validateId(id)) {
-    return errorResponse('Invalid paste ID format.', 400);
+    return errorResponse('Paste not found.', 404);
   }
 
   try {

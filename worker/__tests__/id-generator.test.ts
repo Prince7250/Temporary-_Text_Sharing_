@@ -4,7 +4,7 @@ import { generateId } from '../services/id-generator';
 describe('generateId', () => {
   it('generates an ID of the correct length', () => {
     const id = generateId();
-    expect(id).toHaveLength(8);
+    expect(id).toHaveLength(12);
   });
 
   it('generates an ID with only Base62 characters', () => {
