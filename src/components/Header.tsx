@@ -7,7 +7,8 @@ export function Header() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <Link
           to="/"
-          className="flex items-center gap-2.5 group"
+          className="flex items-center gap-2.5 group rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 hover:opacity-90 transition-opacity"
+          aria-label={`${APP_CONFIG.name} home`}
         >
           <svg className="h-7 w-7" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="7" fill="#2563eb" />
