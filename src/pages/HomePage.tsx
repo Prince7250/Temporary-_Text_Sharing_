@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { CreateButton } from '../components/CreateButton';
@@ -8,34 +9,60 @@ import { useCreatePaste } from '../hooks/useCreatePaste';
 import { APP_CONFIG, DEFAULT_EXPIRATION } from '../config/app';
 import type { ExpirationValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
+import { creatorStore } from '../lib/creatorStore';
 
 export function HomePage() {
-  const [content, setContent] = useState('');
-  const [expiration, setExpiration] = useState<ExpirationValue>(DEFAULT_EXPIRATION);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isCreatorRoute = location.pathname !== '/';
+  const activeState = isCreatorRoute ? creatorStore.get() : null;
+
+  const [content, setContent] = useState(activeState?.content || '');
+  const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
   const [showQr, setShowQr] = useState(false);
-  const { create, loading, error, result, reset } = useCreatePaste();
+  
+  const { create, loading, error, reset } = useCreatePaste();
+
+  useEffect(() => {
+    if (location.pathname === '/') {
+      creatorStore.set(null);
+      setContent('');
+      setExpiration(DEFAULT_EXPIRATION);
+      setShowQr(false);
+      reset();
+    }
+  }, [location.pathname, reset]);
 
   const byteSize = new TextEncoder().encode(content).length;
   const isEmpty = content.trim().length === 0;
   const isOverLimit = byteSize > APP_CONFIG.maxContentSize;
 
+  const result = activeState ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
+  const isCreated = !!result;
+
   const handleCreate = async () => {
     if (isEmpty || isOverLimit || loading) return;
-    await create(content, expiration);
+    const data = await create(content, expiration);
+    if (data) {
+      creatorStore.set({
+        id: data.id,
+        content,
+        expiration,
+        expiresAt: data.expiresAt
+      });
+      navigate(`/${data.id}`, { replace: true });
+    }
   };
 
   const handleCreateAnother = useCallback(() => {
-    setContent('');
-    setExpiration(DEFAULT_EXPIRATION);
-    reset();
-    setShowQr(false);
-  }, [reset]);
+    creatorStore.set(null);
+    navigate('/', { replace: true });
+  }, [navigate]);
 
   const handleContentChange = useCallback((value: string) => {
     setContent(value);
   }, []);
-
-  const isCreated = !!result;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">

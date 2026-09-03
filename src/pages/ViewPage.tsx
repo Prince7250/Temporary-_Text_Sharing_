@@ -3,9 +3,17 @@ import { useFetchPaste } from '../hooks/useFetchPaste';
 import { PasteViewer } from '../components/PasteViewer';
 import { ErrorState } from '../components/ErrorState';
 import { APP_CONFIG } from '../config/app';
+import { HomePage } from './HomePage';
+import { creatorStore } from '../lib/creatorStore';
 
 export function ViewPage() {
   const { id } = useParams<{ id: string }>();
+
+  // Intercept if this is the creator who just made this paste
+  const currentCreatorState = creatorStore.get();
+  if (currentCreatorState && currentCreatorState.id === id) {
+    return <HomePage />;
+  }
 
   if (!id) {
     return (
