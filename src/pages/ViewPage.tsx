@@ -9,10 +9,12 @@ export function ViewPage() {
 
   if (!id) {
     return (
-      <ErrorState
-        title="Text not found"
-        message="No paste ID was provided."
-      />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <ErrorState
+          title="Text not found"
+          message="No paste ID was provided."
+        />
+      </div>
     );
   }
 
@@ -33,7 +35,7 @@ function ViewPageContent({ id }: { id: string }) {
 
   if (state.status === 'loading') {
     return (
-      <div className="flex flex-1 items-center justify-center bg-white p-4">
+      <div className="flex items-center justify-center py-24">
         <div className="text-center">
           <svg
             className="mx-auto h-8 w-8 animate-spin text-blue-600"
@@ -51,32 +53,44 @@ function ViewPageContent({ id }: { id: string }) {
     );
   }
 
-  if (state.status === 'expired' || state.status === 'not-found' || state.status === 'error') {
-    const titles = {
-      'expired': 'This text has expired',
-      'not-found': 'Text not found',
-      'error': 'Something went wrong'
-    };
-    const messages = {
-      'expired': 'The content is no longer available.',
-      'not-found': 'This text could not be found.',
-      'error': state.status === 'error' ? state.message : 'An error occurred.'
-    };
-    
+  if (state.status === 'expired') {
     return (
-      <div className="flex flex-1 items-center justify-center bg-white p-4">
-         <ErrorState title={titles[state.status]} message={messages[state.status]} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <ErrorState
+          title="This text has expired"
+          message="The content is no longer available."
+        />
+      </div>
+    );
+  }
+
+  if (state.status === 'not-found') {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <ErrorState
+          title="Text not found"
+          message="This text could not be found. The link may not exist or may have expired."
+        />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <ErrorState
+          title="Something went wrong"
+          message={state.message}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col flex-1 w-full bg-white overflow-hidden">
-      <PasteViewer
-        content={state.paste.content}
-        createdAt={state.paste.createdAt}
-        expiresAt={state.paste.expiresAt}
-      />
-    </div>
+    <PasteViewer
+      content={state.paste.content}
+      createdAt={state.paste.createdAt}
+      expiresAt={state.paste.expiresAt}
+    />
   );
 }

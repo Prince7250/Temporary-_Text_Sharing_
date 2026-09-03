@@ -1,6 +1,3 @@
-import { APP_CONFIG } from '../config/app';
-import { formatCharacterCount, formatByteSize } from '../lib/format';
-
 interface TextEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -9,16 +6,22 @@ interface TextEditorProps {
 
 export function TextEditor({ value, onChange, disabled }: TextEditorProps) {
   return (
-    <textarea
-      id="paste-editor"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      placeholder="Write or paste your text here..."
-      className="flex-1 w-full h-full resize-none bg-transparent px-4 py-4 sm:px-6 sm:py-6 font-mono text-base text-gray-900 placeholder:text-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 leading-relaxed"
-      autoFocus
-      spellCheck={false}
-      aria-label="Text content"
-    />
+    <div>
+      <label htmlFor="paste-editor" className="sr-only">
+        Text content
+      </label>
+      <textarea
+        id="paste-editor"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        placeholder="Write or paste your text here..."
+        className="block w-full rounded-lg border border-gray-300 bg-white px-5 py-4 font-mono text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60 transition-colors resize-y leading-relaxed"
+        style={{ minHeight: '420px' }}
+        autoFocus
+        spellCheck={false}
+        aria-describedby="editor-info"
+      />
+    </div>
   );
 }

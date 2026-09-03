@@ -8,16 +8,16 @@ import { ErrorState } from './components/ErrorState';
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="flex flex-col h-full w-full bg-white text-gray-900">
+      <div className="flex flex-col min-h-screen bg-gray-50 text-gray-900">
         <Header />
-        <main className="flex-1 flex flex-col overflow-hidden">
+        <main className="flex-1">
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/:id" element={<ViewPage />} />
             <Route
               path="*"
               element={
-                <div className="flex-1 overflow-auto p-4">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
                   <ErrorState
                     title="Page not found"
                     message="The page you are looking for does not exist."
@@ -27,6 +27,7 @@ export default function App() {
             />
           </Routes>
         </main>
+        <Footer />
       </div>
     </BrowserRouter>
   );

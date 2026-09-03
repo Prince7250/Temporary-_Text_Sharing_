@@ -30,50 +30,77 @@ export function HomePage() {
 
   if (result) {
     return (
-      <div className="flex-1 overflow-auto bg-white flex items-center justify-center p-4">
-        <div className="w-full max-w-xl">
-          <ResultCard
-            id={result.id}
-            expiresAt={result.expiresAt}
-            onCreateAnother={handleCreateAnother}
-          />
-        </div>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+        <ResultCard
+          id={result.id}
+          expiresAt={result.expiresAt}
+          onCreateAnother={handleCreateAnother}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col flex-1 w-full bg-white overflow-hidden">
-      {error && (
-        <div className="flex-shrink-0 bg-red-50 px-4 py-2 text-sm text-red-600 text-center border-b border-red-100">
-          {error}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <div className="space-y-5">
+        {/* Page heading */}
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            Share text instantly
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Paste or type your text, choose an expiration, and get a shareable link.
+          </p>
         </div>
-      )}
 
-      <div className="flex-1 flex flex-col relative overflow-hidden">
+        {/* Editor */}
         <TextEditor value={content} onChange={setContent} disabled={loading} />
-      </div>
 
-      <div className="flex-shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:px-6 flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div className="flex items-center text-sm text-gray-500 w-full sm:w-auto justify-between sm:justify-start gap-4">
+        {/* Editor info bar */}
+        <div
+          id="editor-info"
+          className="flex items-center justify-between text-xs text-gray-400 px-1"
+        >
+          <span>{formatCharacterCount(content.length)}</span>
           <span className={isOverLimit ? 'text-red-600 font-medium' : ''}>
-            {formatCharacterCount(content.length)} · {formatByteSize(byteSize)}
+            {formatByteSize(byteSize)}
+            {isOverLimit && ` — exceeds ${formatByteSize(APP_CONFIG.maxContentSize)} limit`}
           </span>
-          {isOverLimit && <span className="text-xs text-red-600 font-medium">Over limit!</span>}
         </div>
-        
-        <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+
+        {/* Controls toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1">
           <ExpirationSelector
             value={expiration}
             onChange={setExpiration}
             disabled={loading}
           />
-          <CreateButton
-            onClick={handleCreate}
-            loading={loading}
-            disabled={isEmpty || isOverLimit}
-          />
+          <div className="flex items-center gap-3">
+            <CreateButton
+              onClick={handleCreate}
+              loading={loading}
+              disabled={isEmpty || isOverLimit}
+            />
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+              title="Create a link first"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+              </svg>
+              Generate QR Code
+            </button>
+          </div>
         </div>
+
+        {/* Error */}
+        {error && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3" role="alert">
+            <p className="text-sm text-red-700">{error}</p>
+          </div>
+        )}
       </div>
     </div>
   );

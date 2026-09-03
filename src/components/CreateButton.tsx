@@ -10,7 +10,7 @@ export function CreateButton({ onClick, loading, disabled }: CreateButtonProps) 
       type="button"
       onClick={onClick}
       disabled={disabled || loading}
-      className="inline-flex items-center justify-center gap-2 rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+      className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
     >
       {loading ? (
         <>
@@ -27,7 +27,7 @@ export function CreateButton({ onClick, loading, disabled }: CreateButtonProps) 
           Creating...
         </>
       ) : (
-        'Create Short Link'
+        'Create Link'
       )}
     </button>
   );
