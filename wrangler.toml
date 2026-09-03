@@ -11,7 +11,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "pastedrop-db"
-database_id = "YOUR_DATABASE_ID_HERE"
+database_id = "e24b62a4-ff83-45a7-9082-63d15cd1f1a1"
 migrations_dir = "migrations"
 
 [triggers]
