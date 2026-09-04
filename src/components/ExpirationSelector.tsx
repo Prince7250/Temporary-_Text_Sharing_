@@ -18,7 +18,7 @@ export function ExpirationSelector({ value, onChange, disabled }: ExpirationSele
         value={value}
         onChange={(e) => onChange(e.target.value as ExpirationValue)}
         disabled={disabled}
-        className="rounded-md border border-gray-300 bg-white py-1.5 pl-3 pr-8 text-sm text-gray-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer transition-colors"
+        className="bg-transparent py-1.5 pl-2 pr-7 text-sm font-medium text-gray-900 border-none focus:ring-0 cursor-pointer hover:bg-gray-50 rounded-md transition-colors"
       >
         {EXPIRATION_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
