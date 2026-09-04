@@ -59,21 +59,21 @@ describe('createPaste', () => {
 
   it('creates a paste with expiration', async () => {
     const result = await createPaste(db, 'Hello world', '1d');
-    expect(result.id).toHaveLength(12);
+    expect(result.id).toHaveLength(8);
     expect(result.expiresAt).not.toBeNull();
     expect(new Date(result.expiresAt!).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('creates a paste with never expiration', async () => {
     const result = await createPaste(db, 'Hello world', 'never');
-    expect(result.id).toHaveLength(12);
+    expect(result.id).toHaveLength(8);
     expect(result.expiresAt).toBeNull();
   });
 
   it('stores HTML content as plain text', async () => {
     const htmlContent = '<script>alert("XSS")</script>';
     const result = await createPaste(db, htmlContent, '1h');
-    expect(result.id).toHaveLength(12);
+    expect(result.id).toHaveLength(8);
 
     // Verify the stored content is exactly the HTML string
     const stored = db._storage.get(result.id);
