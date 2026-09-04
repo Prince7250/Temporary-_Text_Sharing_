@@ -5,6 +5,7 @@ export interface CreatorState {
   content: string;
   expiration: ExpirationValue;
   expiresAt: string | null;
+  isProtected: boolean;
 }
 
 let state: CreatorState | null = null;

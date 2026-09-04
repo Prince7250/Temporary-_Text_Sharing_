@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
+import { PasswordSelector } from '../components/PasswordSelector';
 import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
 import { QrModal } from '../components/QrModal';
@@ -20,6 +21,7 @@ export function HomePage() {
 
   const [content, setContent] = useState(activeState?.content || '');
   const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
+  const [password, setPassword] = useState('');
   const [showQr, setShowQr] = useState(false);
   
   const { create, loading, error, reset } = useCreatePaste();
@@ -29,6 +31,7 @@ export function HomePage() {
       creatorStore.set(null);
       setContent('');
       setExpiration(DEFAULT_EXPIRATION);
+      setPassword('');
       setShowQr(false);
       reset();
     }
@@ -37,19 +40,21 @@ export function HomePage() {
   const byteSize = new TextEncoder().encode(content).length;
   const isEmpty = content.trim().length === 0;
   const isOverLimit = byteSize > APP_CONFIG.maxContentSize;
+  const isPasswordInvalid = password.length > 0 && password.length < 8;
 
   const result = activeState ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
   const isCreated = !!result;
 
   const handleCreate = async () => {
-    if (isEmpty || isOverLimit || loading) return;
-    const data = await create(content, expiration);
+    if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
+    const data = await create(content, expiration, password);
     if (data) {
       creatorStore.set({
         id: data.id,
         content,
         expiration,
-        expiresAt: data.expiresAt
+        expiresAt: data.expiresAt,
+        isProtected: password.length > 0
       });
       navigate(`/${data.id}`, { replace: true });
     }
@@ -93,17 +98,27 @@ export function HomePage() {
         </div>
 
         {/* Controls toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-1">
-          <ExpirationSelector
-            value={expiration}
-            onChange={setExpiration}
-            disabled={loading || isCreated}
-          />
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pt-1">
+          <div className="flex flex-col gap-3 w-full sm:max-w-sm">
+            <ExpirationSelector
+              value={expiration}
+              onChange={setExpiration}
+              disabled={loading || isCreated}
+            />
+            {!isCreated && (
+              <PasswordSelector
+                password={password}
+                onChange={setPassword}
+                disabled={loading}
+              />
+            )}
+          </div>
+          
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <CreateButton
               onClick={handleCreate}
               loading={loading}
-              disabled={isEmpty || isOverLimit || isCreated}
+              disabled={isEmpty || isOverLimit || isPasswordInvalid || isCreated}
             />
             <button
               type="button"
@@ -131,6 +146,7 @@ export function HomePage() {
         {result && (
           <ResultCard
             id={result.id}
+            isProtected={activeState?.isProtected}
             onCreateAnother={handleCreateAnother}
           />
         )}

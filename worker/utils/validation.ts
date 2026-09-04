@@ -27,3 +27,20 @@ export function validateExpiration(expiration: unknown): { valid: boolean; error
 export function validateId(id: string): boolean {
   return ID_PATTERN.test(id);
 }
+
+export function validatePassword(password: unknown): { valid: boolean; error?: string } {
+  if (password === undefined || password === null || password === '') {
+    return { valid: true }; // password is optional
+  }
+  if (typeof password !== 'string') {
+    return { valid: false, error: 'Password must be a string.' };
+  }
+  if (password.length < 8) {
+    return { valid: false, error: 'Password must be at least 8 characters.' };
+  }
+  if (password.length > 128) {
+    return { valid: false, error: 'Password must be no more than 128 characters.' };
+  }
+  return { valid: true };
+}
+

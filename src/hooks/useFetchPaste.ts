@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { fetchPaste as apiFetchPaste, ApiError } from '../lib/api';
+import { useState, useEffect, useCallback } from 'react';
+import { fetchPaste as apiFetchPaste, unlockPaste as apiUnlockPaste, ApiError } from '../lib/api';
 
 interface PasteData {
   id: string;
@@ -13,6 +13,7 @@ type FetchState =
   | { status: 'success'; paste: PasteData }
   | { status: 'not-found' }
   | { status: 'expired' }
+  | { status: 'password-required' }
   | { status: 'error'; message: string };
 
 export function useFetchPaste(id: string) {
@@ -35,6 +36,8 @@ export function useFetchPaste(id: string) {
             setState({ status: 'not-found' });
           } else if (err.status === 410) {
             setState({ status: 'expired' });
+          } else if (err.status === 401 && err.message === 'PASSWORD_REQUIRED') {
+            setState({ status: 'password-required' });
           } else {
             setState({ status: 'error', message: err.message });
           }
@@ -51,5 +54,22 @@ export function useFetchPaste(id: string) {
     return () => { cancelled = true; };
   }, [id]);
 
-  return state;
+  const unlock = useCallback(async (password: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const paste = await apiUnlockPaste(id, password);
+      setState({ status: 'success', paste });
+      return { success: true };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 410) {
+          setState({ status: 'expired' });
+          return { success: false, error: 'Paste expired.' };
+        }
+        return { success: false, error: err.message };
+      }
+      return { success: false, error: 'Network error.' };
+    }
+  }, [id]);
+
+  return { state, unlock };
 }

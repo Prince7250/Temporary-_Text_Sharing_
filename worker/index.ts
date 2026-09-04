@@ -1,4 +1,4 @@
-import { handleCreatePaste, handleGetPaste } from './routes/pastes';
+import { handleCreatePaste, handleGetPaste, handleUnlockPaste } from './routes/pastes';
 import { addSecurityHeaders, errorResponse } from './utils/response';
 import { cleanupExpired } from './services/paste-service';
 import type { Env } from './types';
@@ -17,6 +17,11 @@ export default {
 
       if (pathname === '/api/pastes' && request.method === 'POST') {
         return handleCreatePaste(request, env);
+      }
+
+      const unlockMatch = pathname.match(/^\/api\/pastes\/([^/]+)\/unlock$/);
+      if (unlockMatch && request.method === 'POST') {
+        return handleUnlockPaste(unlockMatch[1], request, env);
       }
 
       const pasteMatch = pathname.match(/^\/api\/pastes\/([^/]+)$/);

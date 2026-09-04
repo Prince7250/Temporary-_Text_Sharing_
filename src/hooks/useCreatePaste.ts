@@ -11,13 +11,13 @@ export function useCreatePaste() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
 
-  const create = useCallback(async (content: string, expiration: string) => {
+  const create = useCallback(async (content: string, expiration: string, password?: string) => {
     setLoading(true);
     setError(null);
     setResult(null);
 
     try {
-      const data = await apiCreatePaste(content, expiration);
+      const data = await apiCreatePaste(content, expiration, password);
       setResult(data);
       return data;
     } catch (err) {

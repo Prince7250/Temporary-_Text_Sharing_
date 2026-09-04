@@ -22,12 +22,13 @@ export interface FetchPasteResult {
 
 export async function createPaste(
   content: string,
-  expiration: string
+  expiration: string,
+  password?: string
 ): Promise<CreatePasteResult> {
   const response = await fetch('/api/pastes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, expiration }),
+    body: JSON.stringify({ content, expiration, password }),
   });
 
   const data = await response.json();
@@ -45,6 +46,22 @@ export async function fetchPaste(id: string): Promise<FetchPasteResult> {
 
   if (!response.ok) {
     throw new ApiError(response.status, data.error || 'Failed to fetch paste.');
+  }
+
+  return data as FetchPasteResult;
+}
+
+export async function unlockPaste(id: string, password?: string): Promise<FetchPasteResult> {
+  const response = await fetch(`/api/pastes/${encodeURIComponent(id)}/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new ApiError(response.status, data.error || 'Incorrect password.');
   }
 
   return data as FetchPasteResult;

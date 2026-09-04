@@ -238,3 +238,15 @@ The architecture supports adding these features without major refactoring:
 ## License
 
 MIT
+
+## Password-Protected Pastes
+
+Password-protected pastes add an additional access-control layer to your text.
+
+- **Security model**: The creator can optionally provide a password. If a paste is protected, anyone with the link must enter the password to unlock the content.
+- **Passwords are hashed**: We use PBKDF2 with HMAC-SHA-256 (100,000 iterations) and a unique 16-byte random salt per paste to securely hash passwords.
+- **No plaintext storage**: The plaintext password is never stored in the database, localStorage, or cookies.
+- **No leakage**: The password is never included in the URL, never included in the QR code, and the password hash/salt is never returned by the API.
+- **Server enforced**: The server drops the content from the response payload entirely until a successful \/unlock\ API request validates the password.
+- **Rate limiting recommendation**: We strongly recommend configuring Cloudflare WAF rate limiting for \POST /api/pastes/*/unlock\ to prevent brute-force guessing attacks (e.g., limit to 5 attempts per minute per IP).
+

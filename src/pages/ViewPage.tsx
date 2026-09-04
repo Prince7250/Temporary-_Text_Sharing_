@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useFetchPaste } from '../hooks/useFetchPaste';
 import { PasteViewer } from '../components/PasteViewer';
 import { ErrorState } from '../components/ErrorState';
+import { PasswordUnlock } from '../components/PasswordUnlock';
 import { APP_CONFIG } from '../config/app';
 import { HomePage } from './HomePage';
 import { creatorStore } from '../lib/creatorStore';
@@ -30,7 +31,7 @@ export function ViewPage() {
 }
 
 function ViewPageContent({ id }: { id: string }) {
-  const state = useFetchPaste(id);
+  const { state, unlock } = useFetchPaste(id);
 
   // Update page title
   if (state.status === 'success') {
@@ -39,6 +40,8 @@ function ViewPageContent({ id }: { id: string }) {
     document.title = `Expired — ${APP_CONFIG.name}`;
   } else if (state.status === 'not-found') {
     document.title = `Not Found — ${APP_CONFIG.name}`;
+  } else if (state.status === 'password-required') {
+    document.title = `Password Required — ${APP_CONFIG.name}`;
   }
 
   if (state.status === 'loading') {
@@ -59,6 +62,10 @@ function ViewPageContent({ id }: { id: string }) {
         </div>
       </div>
     );
+  }
+
+  if (state.status === 'password-required') {
+    return <PasswordUnlock onUnlock={unlock} />;
   }
 
   if (state.status === 'expired') {

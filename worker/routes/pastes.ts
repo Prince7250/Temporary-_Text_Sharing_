@@ -1,9 +1,9 @@
-import { validateContent, validateExpiration, validateId } from '../utils/validation';
+import { validateContent, validateExpiration, validateId, validatePassword } from '../utils/validation';
 import { MAX_CONTENT_SIZE } from '../config';
 import { jsonResponse, errorResponse } from '../utils/response';
-import { createPaste, getPaste } from '../services/paste-service';
+import { createPaste, getPaste, unlockPaste } from '../services/paste-service';
 import { checkRateLimit } from '../services/rate-limiter';
-import type { Env, CreatePasteRequest } from '../types';
+import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
 
 export async function handleCreatePaste(request: Request, env: Env): Promise<Response> {
   // Reject obviously oversized requests before parsing the body
@@ -36,10 +36,16 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
     return errorResponse(expirationValidation.error!, 400);
   }
 
+  const passwordValidation = validatePassword(body.password);
+  if (!passwordValidation.valid) {
+    return errorResponse(passwordValidation.error!, 400);
+  }
+
   try {
-    const result = await createPaste(env.DB, body.content, body.expiration);
+    const result = await createPaste(env.DB, body.content, body.expiration, body.password);
     return jsonResponse(result, 201);
-  } catch {
+  } catch (error) {
+    console.error(error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
@@ -56,6 +62,37 @@ export async function handleGetPaste(id: string, env: Env): Promise<Response> {
     }
     return jsonResponse(result.paste);
   } catch {
+    return errorResponse('An internal error occurred. Please try again.', 500);
+  }
+}
+
+export async function handleUnlockPaste(id: string, request: Request, env: Env): Promise<Response> {
+  if (!validateId(id)) {
+    return errorResponse('Paste not found.', 404);
+  }
+
+  // Dev-only rate limiting for unlock (recommend strict WAF rules in prod)
+  const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
+  const rateCheck = checkRateLimit(`${ip}_unlock`); // separate bucket
+  if (!rateCheck.allowed) {
+    return errorResponse('Too many unlock attempts. Please try again later.', 429);
+  }
+
+  let body: UnlockPasteRequest;
+  try {
+    body = await request.json() as UnlockPasteRequest;
+  } catch {
+    return errorResponse('Invalid JSON body.', 400);
+  }
+
+  try {
+    const result = await unlockPaste(env.DB, id, body.password);
+    if ('error' in result) {
+      return errorResponse(result.error, result.status);
+    }
+    return jsonResponse(result.paste);
+  } catch (error) {
+    console.error(error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }

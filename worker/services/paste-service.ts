@@ -1,11 +1,13 @@
 import { VALID_EXPIRATIONS, MAX_ID_RETRIES, CLEANUP_BATCH_SIZE } from '../config';
 import { generateId } from './id-generator';
 import type { PasteRow, GetPasteResponse } from '../types';
+import { hashPassword, comparePassword } from '../utils/crypto';
 
 export async function createPaste(
   db: D1Database,
   content: string,
-  expiration: string
+  expiration: string,
+  password?: string
 ): Promise<{ id: string; expiresAt: string | null }> {
   const now = Math.floor(Date.now() / 1000);
   const expirationSeconds = VALID_EXPIRATIONS[expiration];
@@ -28,9 +30,18 @@ export async function createPaste(
     }
   }
 
+  let hash = null;
+  let salt = null;
+
+  if (password) {
+    const hashed = await hashPassword(password);
+    hash = hashed.hash;
+    salt = hashed.salt;
+  }
+
   await db
-    .prepare('INSERT INTO pastes (id, content, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(id, content, now, expiresAt)
+    .prepare('INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(id, content, now, expiresAt, hash, salt)
     .run();
 
   return {
@@ -44,7 +55,7 @@ export async function getPaste(
   id: string
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const row = await db
-    .prepare('SELECT id, content, created_at, expires_at FROM pastes WHERE id = ?')
+    .prepare('SELECT id, content, created_at, expires_at, password_hash FROM pastes WHERE id = ?')
     .bind(id)
     .first<PasteRow>();
 
@@ -52,12 +63,60 @@ export async function getPaste(
     return { error: 'Paste not found.', status: 404 };
   }
 
-  // Server-side expiration check — NEVER trust the client
+  // Server-side expiration check ?" NEVER trust the client
   if (row.expires_at !== null) {
     const now = Math.floor(Date.now() / 1000);
     if (now >= row.expires_at) {
       return { error: 'This paste has expired.', status: 410 };
     }
+  }
+
+  if (row.password_hash !== null) {
+    return { error: 'PASSWORD_REQUIRED', status: 401 };
+  }
+
+  return {
+    paste: {
+      id: row.id,
+      content: row.content,
+      createdAt: new Date(row.created_at * 1000).toISOString(),
+      expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
+    },
+  };
+}
+
+export async function unlockPaste(
+  db: D1Database,
+  id: string,
+  password?: string
+): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
+  const row = await db
+    .prepare('SELECT id, content, created_at, expires_at, password_hash, password_salt FROM pastes WHERE id = ?')
+    .bind(id)
+    .first<PasteRow>();
+
+  if (!row) {
+    return { error: 'Paste not found.', status: 404 };
+  }
+
+  if (row.expires_at !== null) {
+    const now = Math.floor(Date.now() / 1000);
+    if (now >= row.expires_at) {
+      return { error: 'This paste has expired.', status: 410 };
+    }
+  }
+
+  if (row.password_hash === null || row.password_salt === null) {
+    return { error: 'Paste is not password protected.', status: 400 };
+  }
+
+  if (!password) {
+    return { error: 'Incorrect password.', status: 401 };
+  }
+
+  const isValid = await comparePassword(password, row.password_hash, row.password_salt);
+  if (!isValid) {
+    return { error: 'Incorrect password.', status: 401 };
   }
 
   return {

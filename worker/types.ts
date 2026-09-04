@@ -8,11 +8,18 @@ export interface PasteRow {
   content: string;
   created_at: number;
   expires_at: number | null;
+  password_hash: string | null;
+  password_salt: string | null;
 }
 
 export interface CreatePasteRequest {
   content: string;
   expiration: string;
+  password?: string;
+}
+
+export interface UnlockPasteRequest {
+  password?: string;
 }
 
 export interface CreatePasteResponse {

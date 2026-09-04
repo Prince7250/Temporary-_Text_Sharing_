@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createPaste, getPaste, cleanupExpired } from '../services/paste-service';
+import { createPaste, getPaste, unlockPaste, cleanupExpired } from '../services/paste-service';
 
 // Mock D1 database
 function createMockDB() {
-  const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null }>();
+  const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; }>();
 
   const mockDB = {
     prepare: vi.fn((sql: string) => {
@@ -15,7 +15,7 @@ function createMockDB() {
               const row = storage.get(id);
               return (row ? { id: row.id } : null) as T | null;
             }
-            if (sql.includes('SELECT id, content, created_at, expires_at FROM pastes WHERE id = ?')) {
+            if (sql.includes('FROM pastes WHERE id = ?')) {
               const id = args[0] as string;
               const row = storage.get(id);
               return (row || null) as T | null;
@@ -24,8 +24,8 @@ function createMockDB() {
           },
           run: async () => {
             if (sql.includes('INSERT INTO pastes')) {
-              const [id, content, created_at, expires_at] = args as [string, string, number, number | null];
-              storage.set(id, { id, content, created_at, expires_at });
+              const [id, content, created_at, expires_at, password_hash, password_salt] = args as [string, string, number, number | null, string | null, string | null];
+              storage.set(id, { id, content, created_at, expires_at, password_hash, password_salt });
               return { meta: { changes: 1 } };
             }
             if (sql.includes('DELETE FROM pastes')) {
@@ -182,3 +182,67 @@ describe('cleanupExpired', () => {
     expect(db._storage.has('future')).toBe(true);
   });
 });
+
+describe('password protection', () => {
+  let db: ReturnType<typeof createMockDB>;
+
+  beforeEach(() => {
+    db = createMockDB();
+  });
+
+  it('creates protected paste and gets 401 without returning content', async () => {
+    const result = await createPaste(db, 'Secret', '1d', 'password123');
+    
+    // getPaste should return 401
+    const getRes = await getPaste(db, result.id);
+    expect('error' in getRes).toBe(true);
+    if ('error' in getRes) {
+      expect(getRes.status).toBe(401);
+      expect(getRes.error).toBe('PASSWORD_REQUIRED');
+    }
+  });
+
+  it('unlocks protected paste with correct password', async () => {
+    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    
+    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    expect('paste' in unlockRes).toBe(true);
+    if ('paste' in unlockRes) {
+      expect(unlockRes.paste.content).toBe('Secret Content');
+    }
+  });
+
+  it('fails to unlock with incorrect password', async () => {
+    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    
+    const unlockRes = await unlockPaste(db, result.id, 'wrongpassword');
+    expect('error' in unlockRes).toBe(true);
+    if ('error' in unlockRes) {
+      expect(unlockRes.status).toBe(401);
+    }
+  });
+
+  it('fails to unlock if not password protected', async () => {
+    const result = await createPaste(db, 'Public Content', '1d');
+    
+    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    expect('error' in unlockRes).toBe(true);
+    if ('error' in unlockRes) {
+      expect(unlockRes.status).toBe(400);
+    }
+  });
+
+  it('fails to unlock if expired', async () => {
+    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    
+    const row = db._storage.get(result.id)!;
+    db._storage.set(result.id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
+    
+    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    expect('error' in unlockRes).toBe(true);
+    if ('error' in unlockRes) {
+      expect(unlockRes.status).toBe(410);
+    }
+  });
+});
+
