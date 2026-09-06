@@ -7,11 +7,14 @@ export async function createPaste(
   db: D1Database,
   content: string,
   expiration: string,
-  password?: string
-): Promise<{ id: string; expiresAt: string | null }> {
+  password?: string,
+  viewLimit?: number | null
+): Promise<{ id: string; expiresAt: string | null; maxViews: number | null }> {
   const now = Math.floor(Date.now() / 1000);
   const expirationSeconds = VALID_EXPIRATIONS[expiration];
   const expiresAt = expirationSeconds !== null ? now + expirationSeconds : null;
+  const maxViews = viewLimit === undefined ? null : viewLimit;
+  const viewsRemaining = maxViews;
 
   let hash = null;
   let salt = null;
@@ -22,23 +25,20 @@ export async function createPaste(
     salt = hashed.salt;
   }
 
-  // Use INSERT OR IGNORE to avoid a separate SELECT for collision checking.
-  // At 62^8 ≈ 218 trillion IDs, collisions are astronomically unlikely.
-  // The retry loop handles the near-impossible case where one occurs.
   for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
     const id = generateId();
     const result = await db
-      .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(id, content, now, expiresAt, hash, salt)
+      .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, content, now, expiresAt, hash, salt, maxViews, viewsRemaining)
       .run();
 
     if (result.meta?.changes && result.meta.changes > 0) {
       return {
         id,
         expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
+        maxViews,
       };
     }
-    // changes === 0 means a collision (IGNORE fired). Retry with a new ID.
   }
 
   throw new Error('Failed to generate unique ID after maximum retries.');
@@ -48,35 +48,52 @@ export async function getPaste(
   db: D1Database,
   id: string
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
+  const now = Math.floor(Date.now() / 1000);
+
+  // Attempt atomic decrement if not password protected
+  const { results } = await db.prepare(`
+    UPDATE pastes 
+    SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
+    WHERE id = ? 
+      AND password_hash IS NULL
+      AND (expires_at IS NULL OR expires_at > ?)
+      AND (views_remaining IS NULL OR views_remaining > 0)
+    RETURNING id, content, created_at, expires_at, max_views, views_remaining
+  `).bind(id, now).all<PasteRow>();
+
+  if (results && results.length > 0) {
+    const row = results[0];
+    return {
+      paste: {
+        id: row.id,
+        content: row.content,
+        createdAt: new Date(row.created_at * 1000).toISOString(),
+        expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
+        viewsRemaining: row.views_remaining,
+      },
+    };
+  }
+
+  // If the atomic update failed, find out why to return the correct error.
   const row = await db
-    .prepare('SELECT id, content, created_at, expires_at, password_hash FROM pastes WHERE id = ?')
+    .prepare('SELECT id, expires_at, password_hash, views_remaining FROM pastes WHERE id = ?')
     .bind(id)
     .first<PasteRow>();
 
   if (!row) {
     return { error: 'Paste not found.', status: 404 };
   }
-
-  // Server-side expiration check — NEVER trust the client
-  if (row.expires_at !== null) {
-    const now = Math.floor(Date.now() / 1000);
-    if (now >= row.expires_at) {
-      return { error: 'This paste has expired.', status: 410 };
-    }
+  if (row.expires_at !== null && now >= row.expires_at) {
+    return { error: 'This paste has expired.', status: 410 };
   }
-
   if (row.password_hash !== null) {
     return { error: 'PASSWORD_REQUIRED', status: 401 };
   }
+  if (row.views_remaining !== null && row.views_remaining <= 0) {
+    return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
+  }
 
-  return {
-    paste: {
-      id: row.id,
-      content: row.content,
-      createdAt: new Date(row.created_at * 1000).toISOString(),
-      expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
-    },
-  };
+  return { error: 'Paste not found.', status: 404 };
 }
 
 export async function unlockPaste(
@@ -84,20 +101,21 @@ export async function unlockPaste(
   id: string,
   password?: string
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
+  // 1. Fetch info (without content) to verify password and limits first
   const row = await db
-    .prepare('SELECT id, content, created_at, expires_at, password_hash, password_salt FROM pastes WHERE id = ?')
+    .prepare('SELECT id, expires_at, password_hash, password_salt, views_remaining FROM pastes WHERE id = ?')
     .bind(id)
     .first<PasteRow>();
 
-  if (!row) {
-    return { error: 'Paste not found.', status: 404 };
+  if (!row) return { error: 'Paste not found.', status: 404 };
+
+  const now = Math.floor(Date.now() / 1000);
+  if (row.expires_at !== null && now >= row.expires_at) {
+    return { error: 'This paste has expired.', status: 410 };
   }
 
-  if (row.expires_at !== null) {
-    const now = Math.floor(Date.now() / 1000);
-    if (now >= row.expires_at) {
-      return { error: 'This paste has expired.', status: 410 };
-    }
+  if (row.views_remaining !== null && row.views_remaining <= 0) {
+    return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }
 
   if (row.password_hash === null || row.password_salt === null) {
@@ -113,13 +131,30 @@ export async function unlockPaste(
     return { error: 'Incorrect password.', status: 401 };
   }
 
+  // 2. Password is valid. Perform atomic consume.
+  const { results } = await db.prepare(`
+    UPDATE pastes 
+    SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
+    WHERE id = ? 
+      AND (expires_at IS NULL OR expires_at > ?)
+      AND (views_remaining IS NULL OR views_remaining > 0)
+    RETURNING id, content, created_at, expires_at, max_views, views_remaining
+  `).bind(id, now).all<PasteRow>();
+
+  if (!results || results.length === 0) {
+    // If it fails now, it means it was depleted or expired between step 1 and 2.
+    return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
+  }
+  
+  const finalRow = results[0];
   return {
     paste: {
-      id: row.id,
-      content: row.content,
-      createdAt: new Date(row.created_at * 1000).toISOString(),
-      expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
-    },
+      id: finalRow.id,
+      content: finalRow.content,
+      createdAt: new Date(finalRow.created_at * 1000).toISOString(),
+      expiresAt: finalRow.expires_at !== null ? new Date(finalRow.expires_at * 1000).toISOString() : null,
+      viewsRemaining: finalRow.views_remaining,
+    }
   };
 }
 

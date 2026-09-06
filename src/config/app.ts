@@ -21,3 +21,17 @@ export const EXPIRATION_OPTIONS = [
 export const DEFAULT_EXPIRATION = '1d';
 
 export type ExpirationValue = (typeof EXPIRATION_OPTIONS)[number]['value'];
+
+export const VIEW_LIMIT_OPTIONS = [
+  { value: null, label: 'Unlimited' },
+  { value: 1, label: 'Burn after reading (1)' },
+  { value: 5, label: '5 views' },
+  { value: 10, label: '10 views' },
+  { value: 25, label: '25 views' },
+  { value: 50, label: '50 views' },
+  { value: 100, label: '100 views' },
+] as const;
+
+export const DEFAULT_VIEW_LIMIT = null;
+
+export type ViewLimitValue = (typeof VIEW_LIMIT_OPTIONS)[number]['value'];

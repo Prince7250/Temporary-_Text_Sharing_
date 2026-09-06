@@ -15,3 +15,4 @@ export const SHORT_ID_LENGTH = 8;
 export const MAX_ID_RETRIES = 5;
 export const ID_PATTERN = /^[a-zA-Z0-9]{8,12}$/;
 export const CLEANUP_BATCH_SIZE = 500;
+export const VALID_VIEW_LIMITS = new Set<number | null>([null, 1, 5, 10, 25, 50, 100]);

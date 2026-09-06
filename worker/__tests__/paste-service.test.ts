@@ -3,7 +3,7 @@ import { createPaste, getPaste, unlockPaste, cleanupExpired } from '../services/
 
 // Mock D1 database
 function createMockDB() {
-  const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; }>();
+  const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; max_views: number | null; views_remaining: number | null; }>();
 
   const mockDB = {
     prepare: vi.fn((sql: string) => {
@@ -17,14 +17,30 @@ function createMockDB() {
             }
             return null;
           },
+          all: async <T>(): Promise<{ results: T[] }> => {
+            if (sql.includes('UPDATE pastes') && sql.includes('RETURNING')) {
+              const id = args[0] as string;
+              const now = args[1] as number;
+              const row = storage.get(id);
+              if (!row) return { results: [] };
+              if (row.password_hash !== null && sql.includes('password_hash IS NULL')) return { results: [] };
+              if (row.expires_at !== null && now >= row.expires_at) return { results: [] };
+              if (row.views_remaining !== null && row.views_remaining <= 0) return { results: [] };
+              
+              if (row.views_remaining !== null) {
+                row.views_remaining -= 1;
+              }
+              return { results: [row as unknown as T] };
+            }
+            return { results: [] };
+          },
           run: async () => {
             if (sql.includes('INSERT')) {
-              const [id, content, created_at, expires_at, password_hash, password_salt] = args as [string, string, number, number | null, string | null, string | null];
-              // Simulate INSERT OR IGNORE: if id exists, changes = 0
+              const [id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining] = args as [string, string, number, number | null, string | null, string | null, number | null, number | null];
               if (storage.has(id)) {
                 return { meta: { changes: 0 } };
               }
-              storage.set(id, { id, content, created_at, expires_at, password_hash, password_salt });
+              storage.set(id, { id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining });
               return { meta: { changes: 1 } };
             }
             if (sql.includes('DELETE FROM pastes')) {
@@ -276,6 +292,84 @@ describe('password protection', () => {
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(410);
     }
+  });
+});
+
+
+describe('view limits and concurrency', () => {
+  let db: ReturnType<typeof createMockDB>;
+
+  beforeEach(() => {
+    db = createMockDB();
+  });
+
+  it('burn after reading (limit=1) prevents second access', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 1);
+    
+    const first = await getPaste(db, paste.id);
+    expect('paste' in first).toBe(true);
+
+    const second = await getPaste(db, paste.id);
+    expect('error' in second).toBe(true);
+    if ('error' in second) {
+      expect(second.status).toBe(410);
+      expect(second.error).toContain('reached its view limit');
+    }
+  });
+
+  it('allows exactly 5 views for limit=5', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 5);
+    
+    for (let i = 0; i < 5; i++) {
+      const res = await getPaste(db, paste.id);
+      expect('paste' in res).toBe(true);
+    }
+
+    const failed = await getPaste(db, paste.id);
+    expect('error' in failed).toBe(true);
+    if ('error' in failed) {
+      expect(failed.status).toBe(410);
+    }
+  });
+
+  it('incorrect password does not consume a view', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', 'password123', 1);
+    
+    const failRes = await unlockPaste(db, paste.id, 'wrongpassword');
+    expect('error' in failRes).toBe(true);
+    if ('error' in failRes) {
+      expect(failRes.status).toBe(401);
+    }
+
+    const successRes = await unlockPaste(db, paste.id, 'password123');
+    expect('paste' in successRes).toBe(true);
+
+    const failRes2 = await unlockPaste(db, paste.id, 'password123');
+    expect('error' in failRes2).toBe(true);
+    if ('error' in failRes2) {
+      expect(failRes2.status).toBe(410);
+    }
+  });
+
+  it('handles concurrent access safely (mock simulation)', async () => {
+    const paste = await createPaste(db, 'Concurrent', '1d', undefined, 2);
+    
+    const requests = Array(5).fill(0).map(() => getPaste(db, paste.id));
+    const results = await Promise.all(requests);
+    
+    let successCount = 0;
+    let limitCount = 0;
+    
+    for (const res of results) {
+      if ('paste' in res) successCount++;
+      else if ('error' in res && res.status === 410) limitCount++;
+    }
+    
+    expect(successCount).toBe(2);
+    expect(limitCount).toBe(3);
+    
+    const dbRow = db._storage.get(paste.id);
+    expect(dbRow?.views_remaining).toBe(0);
   });
 });
 

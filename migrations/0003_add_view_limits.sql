@@ -1,0 +1,3 @@
+-- Migration number: 0003
+ALTER TABLE pastes ADD COLUMN max_views INTEGER DEFAULT NULL;
+ALTER TABLE pastes ADD COLUMN views_remaining INTEGER DEFAULT NULL;

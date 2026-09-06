@@ -3,11 +3,12 @@ import { useState } from 'react';
 interface ResultCardProps {
   id: string;
   isProtected?: boolean;
+  viewLimit?: number | null;
   onCreateAnother: () => void;
   onGenerateQr: () => void;
 }
 
-export function ResultCard({ id, isProtected, onCreateAnother, onGenerateQr }: ResultCardProps) {
+export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGenerateQr }: ResultCardProps) {
   const [copied, setCopied] = useState(false);
   const url = `${window.location.origin}/${id}`;
 
@@ -25,14 +26,26 @@ export function ResultCard({ id, isProtected, onCreateAnother, onGenerateQr }: R
     <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 sm:p-6 animate-in fade-in slide-in-from-bottom-4 duration-300 mt-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <h2 className="text-lg font-medium text-gray-900">Your link is ready</h2>
-        {isProtected && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">
-            <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
-            </svg>
-            Password Protected
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {viewLimit === 1 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-700 ring-1 ring-inset ring-orange-700/10">
+              🔥 Burn after reading
+            </span>
+          )}
+          {viewLimit !== null && viewLimit !== undefined && viewLimit > 1 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-700/10">
+              {viewLimit} views remaining
+            </span>
+          )}
+          {isProtected && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">
+              <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
+              </svg>
+              Password Protected
+            </span>
+          )}
+        </div>
       </div>
       
       <div className="mt-4 flex flex-col sm:flex-row items-start gap-3">

@@ -2,12 +2,13 @@ import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
+import { ViewLimitSelector } from '../components/ViewLimitSelector';
 import { PasswordSelector } from '../components/PasswordSelector';
 import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
 import { useCreatePaste } from '../hooks/useCreatePaste';
-import { APP_CONFIG, DEFAULT_EXPIRATION } from '../config/app';
-import type { ExpirationValue } from '../config/app';
+import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from '../config/app';
+import type { ExpirationValue, ViewLimitValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
 import { creatorStore } from '../lib/creatorStore';
 
@@ -22,6 +23,7 @@ export function HomePage() {
 
   const [content, setContent] = useState(activeState?.content || '');
   const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
+  const [viewLimit, setViewLimit] = useState<ViewLimitValue>(activeState?.viewLimit !== undefined ? activeState.viewLimit : DEFAULT_VIEW_LIMIT);
   const [password, setPassword] = useState('');
   const [showQr, setShowQr] = useState(false);
   
@@ -32,6 +34,7 @@ export function HomePage() {
       creatorStore.set(null);
       setContent('');
       setExpiration(DEFAULT_EXPIRATION);
+      setViewLimit(DEFAULT_VIEW_LIMIT);
       setPassword('');
       setShowQr(false);
       reset();
@@ -48,18 +51,19 @@ export function HomePage() {
 
   const handleCreate = useCallback(async () => {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
-    const data = await create(content, expiration, password);
+    const data = await create(content, expiration, password, viewLimit);
     if (data) {
       creatorStore.set({
         id: data.id,
         content,
         expiration,
         expiresAt: data.expiresAt,
-        isProtected: password.length > 0
+        isProtected: password.length > 0,
+        viewLimit
       });
       navigate(`/${data.id}`, { replace: true });
     }
-  }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, create, navigate]);
+  }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, viewLimit, create, navigate]);
 
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
@@ -109,6 +113,12 @@ export function HomePage() {
                 disabled={loading}
               />
               <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
+              <ViewLimitSelector
+                value={viewLimit}
+                onChange={setViewLimit}
+                disabled={loading}
+              />
+              <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
               <PasswordSelector
                 password={password}
                 onChange={setPassword}
@@ -138,6 +148,7 @@ export function HomePage() {
           <ResultCard
             id={result.id}
             isProtected={activeState?.isProtected}
+            viewLimit={activeState?.viewLimit}
             onCreateAnother={handleCreateAnother}
             onGenerateQr={() => setShowQr(true)}
           />

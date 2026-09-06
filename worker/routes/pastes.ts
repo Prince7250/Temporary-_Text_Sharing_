@@ -1,4 +1,4 @@
-import { validateContent, validateExpiration, validateId, validatePassword } from '../utils/validation';
+import { validateContent, validateExpiration, validateId, validatePassword, validateViewLimit } from '../utils/validation';
 import { MAX_CONTENT_SIZE } from '../config';
 import { jsonResponse, errorResponse } from '../utils/response';
 import { createPaste, getPaste, unlockPaste } from '../services/paste-service';
@@ -41,8 +41,13 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
     return errorResponse(passwordValidation.error!, 400);
   }
 
+  const viewLimitValidation = validateViewLimit(body.viewLimit);
+  if (!viewLimitValidation.valid) {
+    return errorResponse(viewLimitValidation.error!, 400);
+  }
+
   try {
-    const result = await createPaste(env.DB, body.content, body.expiration, body.password);
+    const result = await createPaste(env.DB, body.content, body.expiration, body.password, body.viewLimit);
     return jsonResponse(result, 201);
   } catch (error) {
     console.error(error);

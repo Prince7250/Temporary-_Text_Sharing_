@@ -10,12 +10,15 @@ export interface PasteRow {
   expires_at: number | null;
   password_hash: string | null;
   password_salt: string | null;
+  max_views: number | null;
+  views_remaining: number | null;
 }
 
 export interface CreatePasteRequest {
   content: string;
   expiration: string;
   password?: string;
+  viewLimit?: number | null;
 }
 
 export interface UnlockPasteRequest {
@@ -25,6 +28,7 @@ export interface UnlockPasteRequest {
 export interface CreatePasteResponse {
   id: string;
   expiresAt: string | null;
+  maxViews: number | null;
 }
 
 export interface GetPasteResponse {
@@ -32,6 +36,7 @@ export interface GetPasteResponse {
   content: string;
   createdAt: string;
   expiresAt: string | null;
+  viewsRemaining: number | null;
 }
 
 export interface ApiErrorResponse {

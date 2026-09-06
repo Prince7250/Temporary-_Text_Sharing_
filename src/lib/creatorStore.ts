@@ -1,4 +1,4 @@
-import type { ExpirationValue } from '../config/app';
+import type { ExpirationValue, ViewLimitValue } from '../config/app';
 
 export interface CreatorState {
   id: string;
@@ -6,6 +6,7 @@ export interface CreatorState {
   expiration: ExpirationValue;
   expiresAt: string | null;
   isProtected: boolean;
+  viewLimit: ViewLimitValue;
 }
 
 let state: CreatorState | null = null;

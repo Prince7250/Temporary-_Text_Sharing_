@@ -4,6 +4,7 @@ import { createPaste as apiCreatePaste, ApiError } from '../lib/api';
 interface CreateResult {
   id: string;
   expiresAt: string | null;
+  maxViews: number | null;
 }
 
 export function useCreatePaste() {
@@ -11,13 +12,13 @@ export function useCreatePaste() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CreateResult | null>(null);
 
-  const create = useCallback(async (content: string, expiration: string, password?: string) => {
+  const create = useCallback(async (content: string, expiration: string, password?: string, viewLimit?: number | null) => {
     setLoading(true);
     setError(null);
     setResult(null);
 
     try {
-      const data = await apiCreatePaste(content, expiration, password);
+      const data = await apiCreatePaste(content, expiration, password, viewLimit);
       setResult(data);
       return data;
     } catch (err) {

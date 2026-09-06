@@ -11,6 +11,7 @@ export class ApiError extends Error {
 export interface CreatePasteResult {
   id: string;
   expiresAt: string | null;
+  maxViews: number | null;
 }
 
 export interface FetchPasteResult {
@@ -18,17 +19,19 @@ export interface FetchPasteResult {
   content: string;
   createdAt: string;
   expiresAt: string | null;
+  viewsRemaining: number | null;
 }
 
 export async function createPaste(
   content: string,
   expiration: string,
-  password?: string
+  password?: string,
+  viewLimit?: number | null
 ): Promise<CreatePasteResult> {
   const response = await fetch('/api/pastes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, expiration, password }),
+    body: JSON.stringify({ content, expiration, password, viewLimit }),
   });
 
   const data = await response.json();
