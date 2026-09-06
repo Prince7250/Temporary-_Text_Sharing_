@@ -78,6 +78,36 @@ describe('createPaste', () => {
     const stored = db._storage.get(result.id);
     expect(stored?.content).toBe(htmlContent);
   });
+
+  it('retries on ID collision and succeeds', async () => {
+    // Manually insert an item into the DB to create a collision
+    // Since we don't know what ID will be generated, we will temporarily mock generateId
+    // to return a known ID, and then a second known ID.
+    // However, vitest vi.mock is hoisted, so doing it inline is tricky.
+    // Instead, let's just create a custom mock DB that rejects the first INSERT.
+    let insertCount = 0;
+    const collisionDB = {
+      prepare: vi.fn((sql: string) => ({
+        bind: (...args: unknown[]) => ({
+          first: async () => null,
+          run: async () => {
+            if (sql.includes('INSERT')) {
+              insertCount++;
+              if (insertCount === 1) {
+                return { meta: { changes: 0 } }; // Simulate collision on first try
+              }
+              return { meta: { changes: 1 } }; // Succeed on second try
+            }
+            return { meta: { changes: 0 } };
+          }
+        })
+      }))
+    } as unknown as D1Database;
+
+    const result = await createPaste(collisionDB, 'Retry content', '1d');
+    expect(result.id).toHaveLength(8);
+    expect(insertCount).toBe(2);
+  });
 });
 
 describe('getPaste', () => {

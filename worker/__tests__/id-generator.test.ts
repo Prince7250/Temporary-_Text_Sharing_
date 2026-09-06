@@ -7,11 +7,24 @@ describe('generateId', () => {
     expect(id).toHaveLength(8);
   });
 
-  it('generates an ID with only Base62 characters', () => {
+  it('generates an ID with only Base62 characters and utilizes all character classes', () => {
     const base62Pattern = /^[a-zA-Z0-9]+$/;
-    for (let i = 0; i < 100; i++) {
-      expect(generateId()).toMatch(base62Pattern);
+    let hasUpper = false;
+    let hasLower = false;
+    let hasNumber = false;
+    
+    for (let i = 0; i < 500; i++) {
+      const id = generateId();
+      expect(id).toMatch(base62Pattern);
+      
+      if (/[A-Z]/.test(id)) hasUpper = true;
+      if (/[a-z]/.test(id)) hasLower = true;
+      if (/[0-9]/.test(id)) hasNumber = true;
     }
+    
+    expect(hasUpper).toBe(true);
+    expect(hasLower).toBe(true);
+    expect(hasNumber).toBe(true);
   });
 
   it('generates unique IDs', () => {

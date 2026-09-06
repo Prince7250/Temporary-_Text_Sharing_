@@ -63,7 +63,7 @@ export function HomePage() {
 
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
-    navigate('/', { replace: true });
+    navigate('/');
   }, [navigate]);
 
   const handleContentChange = useCallback((value: string) => {
