@@ -35,7 +35,17 @@ export default {
     // Serve static assets for all non-API routes
     // The ASSETS binding with SPA fallback handles returning index.html
     // for unknown paths, enabling client-side routing
-    const response = await env.ASSETS.fetch(request);
+    let response = await env.ASSETS.fetch(request);
+    
+    // Vite puts all bundled, hashed static assets in /assets/
+    if (response.ok && pathname.startsWith('/assets/')) {
+      response = new Response(response.body, response);
+      response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (response.ok && (pathname === '/' || pathname === '/index.html' || pathname === '/favicon.svg')) {
+      response = new Response(response.body, response);
+      response.headers.set('Cache-Control', 'public, max-age=3600');
+    }
+    
     return addSecurityHeaders(response);
   },
 

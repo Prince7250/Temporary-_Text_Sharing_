@@ -13,23 +13,6 @@ export async function createPaste(
   const expirationSeconds = VALID_EXPIRATIONS[expiration];
   const expiresAt = expirationSeconds !== null ? now + expirationSeconds : null;
 
-  let id = '';
-  let retries = 0;
-
-  while (retries < MAX_ID_RETRIES) {
-    id = generateId();
-    const existing = await db
-      .prepare('SELECT id FROM pastes WHERE id = ?')
-      .bind(id)
-      .first();
-
-    if (!existing) break;
-    retries++;
-    if (retries >= MAX_ID_RETRIES) {
-      throw new Error('Failed to generate unique ID after maximum retries.');
-    }
-  }
-
   let hash = null;
   let salt = null;
 
@@ -39,15 +22,26 @@ export async function createPaste(
     salt = hashed.salt;
   }
 
-  await db
-    .prepare('INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, content, now, expiresAt, hash, salt)
-    .run();
+  // Use INSERT OR IGNORE to avoid a separate SELECT for collision checking.
+  // At 62^8 ≈ 218 trillion IDs, collisions are astronomically unlikely.
+  // The retry loop handles the near-impossible case where one occurs.
+  for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
+    const id = generateId();
+    const result = await db
+      .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, content, now, expiresAt, hash, salt)
+      .run();
 
-  return {
-    id,
-    expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
-  };
+    if (result.meta?.changes && result.meta.changes > 0) {
+      return {
+        id,
+        expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
+      };
+    }
+    // changes === 0 means a collision (IGNORE fired). Retry with a new ID.
+  }
+
+  throw new Error('Failed to generate unique ID after maximum retries.');
 }
 
 export async function getPaste(
@@ -63,7 +57,7 @@ export async function getPaste(
     return { error: 'Paste not found.', status: 404 };
   }
 
-  // Server-side expiration check ?" NEVER trust the client
+  // Server-side expiration check — NEVER trust the client
   if (row.expires_at !== null) {
     const now = Math.floor(Date.now() / 1000);
     if (now >= row.expires_at) {

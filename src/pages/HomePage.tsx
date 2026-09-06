@@ -1,16 +1,17 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { PasswordSelector } from '../components/PasswordSelector';
 import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
-import { QrModal } from '../components/QrModal';
 import { useCreatePaste } from '../hooks/useCreatePaste';
 import { APP_CONFIG, DEFAULT_EXPIRATION } from '../config/app';
 import type { ExpirationValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
 import { creatorStore } from '../lib/creatorStore';
+
+const QrModal = lazy(() => import('../components/QrModal').then(m => ({ default: m.QrModal })));
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -45,7 +46,7 @@ export function HomePage() {
   const result = activeState ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
   const isCreated = !!result;
 
-  const handleCreate = async () => {
+  const handleCreate = useCallback(async () => {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
     const data = await create(content, expiration, password);
     if (data) {
@@ -58,7 +59,7 @@ export function HomePage() {
       });
       navigate(`/${data.id}`, { replace: true });
     }
-  };
+  }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, create, navigate]);
 
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
@@ -145,11 +146,13 @@ export function HomePage() {
 
       {/* QR Modal */}
       {showQr && result && (
-        <QrModal
-          url={`${window.location.origin}/${result.id}`}
-          pasteId={result.id}
-          onClose={() => setShowQr(false)}
-        />
+        <Suspense fallback={null}>
+          <QrModal
+            url={`${window.location.origin}/${result.id}`}
+            pasteId={result.id}
+            onClose={() => setShowQr(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -216,37 +216,148 @@ All configuration is centralized:
 - **Backend**: `worker/config.ts` — server-side limits, ID settings
 - **Infrastructure**: `wrangler.toml` — Cloudflare bindings, cron schedule
 
+## Password-Protected Pastes
+
+Password-protected pastes add an additional access-control layer to your text.
+
+- **Security model**: The creator can optionally provide a password. If a paste is protected, anyone with the link must enter the password to unlock the content.
+- **Passwords are hashed**: PBKDF2 with HMAC-SHA-256 (100,000 iterations) and a unique 16-byte random salt per paste.
+- **No plaintext storage**: The plaintext password is never stored in the database, localStorage, or cookies.
+- **No leakage**: The password is never included in the URL, QR code, or API responses. The hash/salt is never returned by the API.
+- **Server enforced**: The server drops the content from the response payload entirely until a successful `/unlock` API request validates the password.
+- **Rate limiting**: Configure Cloudflare WAF rate limiting for `POST /api/pastes/*/unlock` to prevent brute-force guessing attacks (recommended: 5 attempts per minute per IP).
+
+## Production Scale & Load Testing
+
+### Architecture Overview
+
+```
+User → Cloudflare Edge (CDN + WAF + DDoS)
+        ├── Static assets: cached at edge (HTML, JS, CSS)
+        └── /api/* → Cloudflare Worker (stateless, auto-scaled)
+                     └── D1 (SQLite at the edge)
+```
+
+### Scalability Characteristics
+
+| Component | Scaling Model | Notes |
+|-----------|---------------|-------|
+| Static assets | Cloudflare CDN | Globally cached, effectively unlimited |
+| Worker compute | Horizontal, auto-scaled | Cloudflare spawns isolates on demand |
+| D1 reads | Read replicas at edge | Low latency, high throughput |
+| D1 writes | Single primary region | **Primary bottleneck under heavy write load** |
+| Password unlock | CPU-bound (PBKDF2) | ~15ms per attempt, rate-limited by WAF |
+
+### D1 Capacity Analysis
+
+- **D1 Free tier**: 100,000 rows written/day, 5M rows read/day, 5 GB storage
+- **D1 Workers Paid**: 25M rows written/month (included), then $1 per 1M
+- **Write pattern**: Each `POST /api/pastes` = 1 write operation
+- **Read pattern**: Each `GET /api/pastes/:id` = 1 read operation
+- **Storage**: Worst case 1 MB/paste × 100k pastes = ~100 GB (unrealistic; most pastes are small)
+
+### Traffic Spike Modeling (100,000 visitors)
+
+Assumptions for an advertising campaign:
+- 100,000 unique visitors over 1-4 hours
+- ~10% create pastes = 10,000 creates
+- ~50% view existing pastes = 50,000 reads
+- Peak burst: ~1,000 concurrent users
+
+| Metric | Expected | D1 Limit (Paid) |
+|--------|----------|-----------------|
+| Creates/hour | ~2,500-10,000 | ~35,000/hour (25M/month) |
+| Reads/hour | ~12,500-50,000 | High (read replicas) |
+| Storage growth | ~10-100 MB | 5 GB (free), 10 GB+ (paid) |
+
+**Conclusion**: D1 on Workers Paid plan can handle 100k visitors. Static assets are served from Cloudflare CDN cache and impose zero Worker/D1 load.
+
+### Cloudflare WAF Rate Limiting (Required)
+
+Configure these rules in Cloudflare Dashboard → Security → WAF → Rate Limiting Rules:
+
+| Rule | Method | Path | Limit | Action |
+|------|--------|------|-------|--------|
+| Password unlock | POST | `/api/pastes/*/unlock` | 5/min/IP | Block (429) |
+| Paste creation | POST | `/api/pastes` | 10/min/IP | Block (429) |
+
+**Note**: IP-based rate limiting is one defense layer. Combined with PBKDF2 cost, strong password requirements, 8-char random IDs, and no enumeration endpoints, it provides defense-in-depth against automated attacks.
+
+### Known Bottlenecks
+
+1. **D1 writes**: The only stateful, non-horizontally-scalable component. Monitor write throughput during traffic spikes.
+2. **PBKDF2 CPU cost**: Each password unlock attempt uses ~15ms of Worker CPU for PBKDF2 (100k iterations). WAF rate limiting prevents this from being exploited for DoS.
+3. **Cleanup cron**: Runs hourly, deletes up to 500 expired pastes per run. Under very heavy write load, expired records may accumulate between runs.
+
+### Load Testing Plan
+
+Before launch, run progressive load tests against a **staging deployment** (not production):
+
+```bash
+# Recommended tool: k6, wrk, or hey
+# Test against staging worker URL
+
+# Phase 1: Baseline
+hey -n 1000 -c 50 https://staging.example.com/
+
+# Phase 2: CREATE stress
+hey -n 5000 -c 100 -m POST \
+  -H "Content-Type: application/json" \
+  -d '{"content":"test","expiration":"10m"}' \
+  https://staging.example.com/api/pastes
+
+# Phase 3: GET stress
+hey -n 10000 -c 200 https://staging.example.com/api/pastes/{known-id}
+
+# Phase 4: Mixed load
+k6 run --vus 500 --duration 5m load-test.js
+```
+
+**Target metrics** (these are goals, not Cloudflare guarantees):
+
+| Metric | Target |
+|--------|--------|
+| P50 latency | < 200ms |
+| P95 latency | < 500ms |
+| P99 latency | < 1000ms |
+| 5xx error rate | < 1% |
+| Success rate | > 99% |
+
+### When to Upgrade Architecture
+
+Consider upgrading if load testing reveals:
+- D1 write throughput consistently exceeds plan limits
+- P95 latency for creates exceeds 2 seconds under load
+- 5xx error rate exceeds 5% during sustained traffic
+
+Potential upgrades (in order of complexity):
+1. Move to D1 Workers Paid plan (if on free tier)
+2. Reduce default expiration to accelerate cleanup
+3. Add Cloudflare KV for read caching of non-protected pastes
+4. Migrate to Cloudflare Durable Objects for write partitioning
+
+### Monitoring
+
+Monitor these metrics in Cloudflare Dashboard during launch:
+- **Workers → Analytics**: Request count, CPU time, errors
+- **D1 → Analytics**: Read/write operations, latency
+- **WAF → Analytics**: Rate-limited requests, blocked IPs
+- **Browser console**: Frontend error rates
+
 ## Future Improvements
 
-The architecture supports adding these features without major refactoring:
-
-- Password-protected pastes
 - Burn-after-reading (single view)
 - Maximum view count
 - Custom slugs
-- QR code generation
 - Markdown preview
 - Syntax highlighting
 - Raw text endpoint (`/raw/:id`)
 - Download as `.txt`
 - API keys for programmatic access
-- Optional paste title
-- Custom expiration times
 - Paste deletion by creator
 - Abuse reporting
 
 ## License
 
 MIT
-
-## Password-Protected Pastes
-
-Password-protected pastes add an additional access-control layer to your text.
-
-- **Security model**: The creator can optionally provide a password. If a paste is protected, anyone with the link must enter the password to unlock the content.
-- **Passwords are hashed**: We use PBKDF2 with HMAC-SHA-256 (100,000 iterations) and a unique 16-byte random salt per paste to securely hash passwords.
-- **No plaintext storage**: The plaintext password is never stored in the database, localStorage, or cookies.
-- **No leakage**: The password is never included in the URL, never included in the QR code, and the password hash/salt is never returned by the API.
-- **Server enforced**: The server drops the content from the response payload entirely until a successful \/unlock\ API request validates the password.
-- **Rate limiting recommendation**: We strongly recommend configuring Cloudflare WAF rate limiting for \POST /api/pastes/*/unlock\ to prevent brute-force guessing attacks (e.g., limit to 5 attempts per minute per IP).
 

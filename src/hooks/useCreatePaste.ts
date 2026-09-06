@@ -21,10 +21,18 @@ export function useCreatePaste() {
       setResult(data);
       return data;
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : 'Network error. Please check your connection and try again.';
+      let message: string;
+      if (err instanceof ApiError) {
+        if (err.status === 429) {
+          message = 'Too many requests. Please wait a moment and try again.';
+        } else if (err.status === 503) {
+          message = 'Service temporarily unavailable. Please try again shortly.';
+        } else {
+          message = err.message;
+        }
+      } else {
+        message = 'Network error. Please check your connection and try again.';
+      }
       setError(message);
       return null;
     } finally {

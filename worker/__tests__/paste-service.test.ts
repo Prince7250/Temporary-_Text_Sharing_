@@ -10,11 +10,6 @@ function createMockDB() {
       return {
         bind: (...args: unknown[]) => ({
           first: async <T>(): Promise<T | null> => {
-            if (sql.includes('SELECT id FROM pastes WHERE id = ?')) {
-              const id = args[0] as string;
-              const row = storage.get(id);
-              return (row ? { id: row.id } : null) as T | null;
-            }
             if (sql.includes('FROM pastes WHERE id = ?')) {
               const id = args[0] as string;
               const row = storage.get(id);
@@ -23,8 +18,12 @@ function createMockDB() {
             return null;
           },
           run: async () => {
-            if (sql.includes('INSERT INTO pastes')) {
+            if (sql.includes('INSERT')) {
               const [id, content, created_at, expires_at, password_hash, password_salt] = args as [string, string, number, number | null, string | null, string | null];
+              // Simulate INSERT OR IGNORE: if id exists, changes = 0
+              if (storage.has(id)) {
+                return { meta: { changes: 0 } };
+              }
               storage.set(id, { id, content, created_at, expires_at, password_hash, password_salt });
               return { meta: { changes: 1 } };
             }
@@ -115,6 +114,8 @@ describe('getPaste', () => {
       content: 'Expired content',
       created_at: now - 100,
       expires_at: now - 1,
+      password_hash: null,
+      password_salt: null,
     });
 
     const result = await getPaste(db, 'expired1');
@@ -131,6 +132,8 @@ describe('getPaste', () => {
       content: 'Secret expired content',
       created_at: now - 100,
       expires_at: now - 1,
+      password_hash: null,
+      password_salt: null,
     });
 
     const result = await getPaste(db, 'expired2');
@@ -162,10 +165,10 @@ describe('cleanupExpired', () => {
 
   it('deletes expired pastes', async () => {
     const now = Math.floor(Date.now() / 1000);
-    db._storage.set('old1', { id: 'old1', content: 'old', created_at: now - 200, expires_at: now - 100 });
-    db._storage.set('old2', { id: 'old2', content: 'old', created_at: now - 200, expires_at: now - 50 });
-    db._storage.set('active', { id: 'active', content: 'active', created_at: now, expires_at: now + 3600 });
-    db._storage.set('never', { id: 'never', content: 'never', created_at: now, expires_at: null });
+    db._storage.set('old1', { id: 'old1', content: 'old', created_at: now - 200, expires_at: now - 100, password_hash: null, password_salt: null });
+    db._storage.set('old2', { id: 'old2', content: 'old', created_at: now - 200, expires_at: now - 50, password_hash: null, password_salt: null });
+    db._storage.set('active', { id: 'active', content: 'active', created_at: now, expires_at: now + 3600, password_hash: null, password_salt: null });
+    db._storage.set('never', { id: 'never', content: 'never', created_at: now, expires_at: null, password_hash: null, password_salt: null });
 
     const deleted = await cleanupExpired(db);
     expect(deleted).toBe(2);
@@ -175,7 +178,7 @@ describe('cleanupExpired', () => {
 
   it('does not delete non-expired pastes', async () => {
     const now = Math.floor(Date.now() / 1000);
-    db._storage.set('future', { id: 'future', content: 'future', created_at: now, expires_at: now + 99999 });
+    db._storage.set('future', { id: 'future', content: 'future', created_at: now, expires_at: now + 99999, password_hash: null, password_salt: null });
 
     const deleted = await cleanupExpired(db);
     expect(deleted).toBe(0);
