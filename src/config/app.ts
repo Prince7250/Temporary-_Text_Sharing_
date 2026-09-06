@@ -18,7 +18,7 @@ export const EXPIRATION_OPTIONS = [
   { value: 'never', label: 'Never', seconds: null },
 ] as const;
 
-export const DEFAULT_EXPIRATION = '1d';
+export const DEFAULT_EXPIRATION = '1h';
 
 export type ExpirationValue = (typeof EXPIRATION_OPTIONS)[number]['value'];
 
