@@ -8,7 +8,7 @@ import { ErrorState } from './components/ErrorState';
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="flex flex-col min-h-screen bg-gray-50 text-gray-900">
+      <div className="flex flex-col min-h-screen bg-white text-gray-900">
         <Header />
         <main className="flex-1">
           <Routes>

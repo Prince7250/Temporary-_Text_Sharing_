@@ -24,7 +24,7 @@ export function ViewLimitSelector({ value, onChange, disabled }: ViewLimitSelect
           onChange(val === 'unlimited' ? null : parseInt(val, 10) as ViewLimitValue);
         }}
         disabled={disabled}
-        className="bg-transparent py-1.5 pl-2 pr-7 text-sm font-medium text-gray-900 border-none focus:ring-0 cursor-pointer hover:bg-gray-50 rounded-md transition-colors"
+        className="block w-full sm:w-[240px] h-[38px] bg-white pl-3 pr-8 text-sm font-medium text-gray-900 border border-[#d9dee7] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 cursor-pointer hover:bg-gray-50 rounded-md transition-colors"
       >
         {VIEW_LIMIT_OPTIONS.map((option) => (
           <option key={option.value === null ? 'unlimited' : option.value} value={option.value === null ? 'unlimited' : option.value}>

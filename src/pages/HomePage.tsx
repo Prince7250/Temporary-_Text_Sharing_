@@ -75,76 +75,75 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-      <div className="space-y-6">
-        {/* Page heading */}
-        <div className="text-center sm:text-left">
-          <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">
-            Share text instantly
-          </h1>
-          <p className="mt-1.5 text-sm text-gray-500">
-            Paste or type your text, choose an expiration, and get a shareable link.
-          </p>
+    <div className="mx-auto pt-[32px] pb-[32px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
+      {/* Editor Area */}
+      <div>
+        <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} />
+        
+        <div
+          id="editor-info"
+          className="flex items-center justify-between text-[13px] text-slate-400 px-1 mt-[6px]"
+        >
+          <span>{formatCharacterCount(content.length)}</span>
+          <span className={isOverLimit ? 'text-red-600 font-medium' : ''}>
+            {formatByteSize(byteSize)}
+            {isOverLimit && ` - exceeds ${formatByteSize(APP_CONFIG.maxContentSize)} limit`}
+          </span>
         </div>
+      </div>
 
-        {/* Editor Area */}
-        <div className="space-y-2">
-          <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} />
-          
-          <div
-            id="editor-info"
-            className="flex items-center justify-between text-xs text-gray-400 px-1"
-          >
-            <span>{formatCharacterCount(content.length)}</span>
-            <span className={isOverLimit ? 'text-red-600 font-medium' : ''}>
-              {formatByteSize(byteSize)}
-              {isOverLimit && ` - exceeds ${formatByteSize(APP_CONFIG.maxContentSize)} limit`}
-            </span>
-          </div>
-        </div>
-
-        {/* Controls toolbar */}
-        {!isCreated && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-gray-100">
-            <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 w-full sm:w-auto">
+      {/* Controls toolbar */}
+      {!isCreated && (
+        <div className="mt-[20px]">
+          {/* Options row */}
+          <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
+            <div className="flex items-center h-[38px]">
               <ExpirationSelector
                 value={expiration}
                 onChange={setExpiration}
                 disabled={loading}
               />
-              <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
+            </div>
+            <div className="flex items-center h-[38px]">
               <ViewLimitSelector
                 value={viewLimit}
                 onChange={setViewLimit}
                 disabled={loading}
               />
-              <div className="h-4 w-px bg-gray-200 hidden sm:block"></div>
+            </div>
+            <div className="lg:ml-2 mt-2 lg:mt-[9px]">
               <PasswordSelector
                 password={password}
                 onChange={setPassword}
                 disabled={loading}
               />
             </div>
-            
-            <div className="w-full sm:w-auto">
-              <CreateButton
-                onClick={handleCreate}
-                loading={loading}
-                disabled={isEmpty || isOverLimit || isPasswordInvalid}
-              />
-            </div>
           </div>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3" role="alert">
-            <p className="text-sm text-red-700">{error}</p>
+          
+          {/* Create Link + Terms */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 mt-[22px]">
+            <CreateButton
+              onClick={handleCreate}
+              loading={loading}
+              disabled={isEmpty || isOverLimit || isPasswordInvalid}
+            />
+            <p className="text-[14px] text-slate-500">
+              By creating a link, you agree to our <a href="#" className="text-blue-600 hover:underline">Terms of Service</a>.
+            </p>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Result Section */}
-        {result && (
+      {/* Error */}
+      {error && (
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 mt-[20px]" role="alert">
+          <p className="text-sm text-red-700">{error}</p>
+        </div>
+      )}
+
+      {/* Result Section */}
+      {result && (
+        <div className="mt-[20px]">
           <ResultCard
             id={result.id}
             isProtected={activeState?.isProtected}
@@ -152,8 +151,47 @@ export function HomePage() {
             onCreateAnother={handleCreateAnother}
             onGenerateQr={() => setShowQr(true)}
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Feature Section */}
+      {!isCreated && (
+        <div className="mt-[40px]">
+          <hr className="border-[#d9dee7]" />
+          <div className="mt-[24px] grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-6">
+            <div className="flex flex-col gap-2">
+              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+              <div>
+                <h3 className="font-semibold text-gray-900 text-base">End-to-end private</h3>
+                <p className="text-sm text-slate-500 mt-1">Your content is not indexed</p>
+              </div>
+            </div>
+            
+            <div className="flex flex-col gap-2">
+              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div>
+                <h3 className="font-semibold text-gray-900 text-base">Auto expires</h3>
+                <p className="text-sm text-slate-500 mt-1">Set a time limit</p>
+              </div>
+            </div>
+            
+            <div className="flex flex-col gap-2">
+              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <div>
+                <h3 className="font-semibold text-gray-900 text-base">Control access</h3>
+                <p className="text-sm text-slate-500 mt-1">View limits and passwords</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* QR Modal */}
       {showQr && result && (

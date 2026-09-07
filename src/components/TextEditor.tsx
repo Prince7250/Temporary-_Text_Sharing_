@@ -15,8 +15,8 @@ export function TextEditor({ value, onChange, disabled }: TextEditorProps) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        placeholder="Write or paste your text here..."
-        className="block w-full rounded-lg border border-gray-300 bg-white px-5 py-4 font-mono text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60 transition-colors resize-y leading-relaxed min-h-[300px] sm:min-h-[360px] lg:min-h-[420px]"
+        placeholder="Paste your text here..."
+        className="block w-full rounded-[6px] border border-[#d9dee7] bg-white pt-[18px] pb-[18px] px-[20px] font-mono text-[16px] leading-[1.6] text-gray-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-50 transition-colors resize-y h-[320px] sm:h-[380px] align-top text-left"
         autoFocus
         spellCheck={false}
         aria-describedby="editor-info"
