@@ -3,16 +3,18 @@ import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
 import { ViewPage } from './pages/ViewPage';
+import { TermsPage } from './pages/TermsPage';
 import { ErrorState } from './components/ErrorState';
 
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="flex flex-col min-h-screen bg-white text-gray-900">
+      <div className="flex flex-col min-h-screen bg-white text-gray-900 pb-[80px]">
         <Header />
         <main className="flex-1">
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route path="/:id" element={<ViewPage />} />
             <Route
               path="*"

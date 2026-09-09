@@ -75,7 +75,7 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="mx-auto pt-[32px] pb-[32px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
+    <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
       {/* Editor Area */}
       <div>
         <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} />
