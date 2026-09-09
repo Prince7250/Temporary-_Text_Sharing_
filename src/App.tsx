@@ -4,6 +4,8 @@ import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
 import { ViewPage } from './pages/ViewPage';
 import { TermsPage } from './pages/TermsPage';
+import { FAQPage } from './pages/FAQPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { ErrorState } from './components/ErrorState';
 
 export default function App() {
@@ -15,6 +17,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/terms" element={<TermsPage />} />
+            <Route path="/faq" element={<FAQPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/:id" element={<ViewPage />} />
             <Route
               path="*"

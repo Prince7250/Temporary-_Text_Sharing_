@@ -7,9 +7,9 @@ export function Footer() {
       <div className="mx-auto flex min-h-[64px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px] items-center py-3">
         <div className="flex flex-wrap justify-center sm:justify-start items-center gap-x-6 gap-y-2 text-sm text-gray-500 w-full">
           <span>&copy; {new Date().getFullYear()} {APP_CONFIG.name}</span>
-          <Link to="#" className="hover:text-blue-600 transition-colors">FAQ</Link>
+          <Link to="/faq" className="hover:text-blue-600 transition-colors">FAQ</Link>
           <Link to="/terms" className="hover:text-blue-600 transition-colors">Terms of Service</Link>
-          <Link to="#" className="hover:text-blue-600 transition-colors">Privacy Policy</Link>
+          <Link to="/privacy" className="hover:text-blue-600 transition-colors">Privacy Policy</Link>
         </div>
       </div>
     </footer>
