@@ -50,7 +50,7 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
     const result = await createPaste(env.DB, body.content, body.expiration, body.password, body.viewLimit);
     return jsonResponse(result, 201);
   } catch (error) {
-    console.error(error);
+    console.error('[createPaste] Error:', error instanceof Error ? error.stack : error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
@@ -66,7 +66,8 @@ export async function handleGetPaste(id: string, env: Env): Promise<Response> {
       return errorResponse(result.error, result.status);
     }
     return jsonResponse(result.paste);
-  } catch {
+  } catch (error) {
+    console.error('[getPaste] Error:', error instanceof Error ? error.stack : error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
@@ -97,7 +98,7 @@ export async function handleUnlockPaste(id: string, request: Request, env: Env):
     }
     return jsonResponse(result.paste);
   } catch (error) {
-    console.error(error);
+    console.error('[unlockPaste] Error:', error instanceof Error ? error.stack : error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
