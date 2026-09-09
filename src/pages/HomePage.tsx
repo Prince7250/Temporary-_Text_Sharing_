@@ -78,7 +78,7 @@ export function HomePage() {
     <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
       {/* Editor Area */}
       <div>
-        <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} />
+        <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} onSubmit={handleCreate} />
         
         <div
           id="editor-info"
@@ -127,9 +127,14 @@ export function HomePage() {
               loading={loading}
               disabled={isEmpty || isOverLimit || isPasswordInvalid}
             />
-            <p className="text-[14px] text-slate-500">
-              By creating a link, you agree to our <a href="#" className="text-blue-600 hover:underline">Terms of Service</a>.
-            </p>
+            <div className="flex flex-col gap-1">
+              <p className="text-[14px] text-slate-500">
+                By creating a link, you agree to our <a href="/terms" className="text-blue-600 hover:underline">Terms of Service</a>.
+              </p>
+              <p className="text-[12px] text-slate-400 hidden sm:block">
+                <kbd className="font-sans">Ctrl</kbd>+<kbd className="font-sans">Enter</kbd> to create
+              </p>
+            </div>
           </div>
         </div>
       )}

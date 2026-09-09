@@ -162,6 +162,8 @@ describe('getPaste', () => {
       expires_at: now - 1,
       password_hash: null,
       password_salt: null,
+      max_views: null,
+      views_remaining: null,
     });
 
     const result = await getPaste(db, 'expired1');
@@ -180,6 +182,8 @@ describe('getPaste', () => {
       expires_at: now - 1,
       password_hash: null,
       password_salt: null,
+      max_views: null,
+      views_remaining: null,
     });
 
     const result = await getPaste(db, 'expired2');
@@ -211,10 +215,10 @@ describe('cleanupExpired', () => {
 
   it('deletes expired pastes', async () => {
     const now = Math.floor(Date.now() / 1000);
-    db._storage.set('old1', { id: 'old1', content: 'old', created_at: now - 200, expires_at: now - 100, password_hash: null, password_salt: null });
-    db._storage.set('old2', { id: 'old2', content: 'old', created_at: now - 200, expires_at: now - 50, password_hash: null, password_salt: null });
-    db._storage.set('active', { id: 'active', content: 'active', created_at: now, expires_at: now + 3600, password_hash: null, password_salt: null });
-    db._storage.set('never', { id: 'never', content: 'never', created_at: now, expires_at: null, password_hash: null, password_salt: null });
+    db._storage.set('old1', { id: 'old1', content: 'old', created_at: now - 200, expires_at: now - 100, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
+    db._storage.set('old2', { id: 'old2', content: 'old', created_at: now - 200, expires_at: now - 50, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
+    db._storage.set('active', { id: 'active', content: 'active', created_at: now, expires_at: now + 3600, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
+    db._storage.set('never', { id: 'never', content: 'never', created_at: now, expires_at: null, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
 
     const deleted = await cleanupExpired(db);
     expect(deleted).toBe(2);
@@ -224,7 +228,7 @@ describe('cleanupExpired', () => {
 
   it('does not delete non-expired pastes', async () => {
     const now = Math.floor(Date.now() / 1000);
-    db._storage.set('future', { id: 'future', content: 'future', created_at: now, expires_at: now + 99999, password_hash: null, password_salt: null });
+    db._storage.set('future', { id: 'future', content: 'future', created_at: now, expires_at: now + 99999, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
 
     const deleted = await cleanupExpired(db);
     expect(deleted).toBe(0);
@@ -329,6 +333,156 @@ describe('view limits and concurrency', () => {
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
       expect(failed.status).toBe(410);
+    }
+  });
+
+  it('allows exactly 10 views for limit=10', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 10);
+    
+    for (let i = 0; i < 10; i++) {
+      const res = await getPaste(db, paste.id);
+      expect('paste' in res).toBe(true);
+    }
+
+    const failed = await getPaste(db, paste.id);
+    expect('error' in failed).toBe(true);
+    if ('error' in failed) {
+      expect(failed.status).toBe(410);
+    }
+  });
+
+  it('allows exactly 25 views for limit=25', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 25);
+    
+    for (let i = 0; i < 25; i++) {
+      const res = await getPaste(db, paste.id);
+      expect('paste' in res).toBe(true);
+    }
+
+    const failed = await getPaste(db, paste.id);
+    expect('error' in failed).toBe(true);
+    if ('error' in failed) {
+      expect(failed.status).toBe(410);
+    }
+  });
+
+  it('allows exactly 50 views for limit=50', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 50);
+    
+    for (let i = 0; i < 50; i++) {
+      const res = await getPaste(db, paste.id);
+      expect('paste' in res).toBe(true);
+    }
+
+    const failed = await getPaste(db, paste.id);
+    expect('error' in failed).toBe(true);
+    if ('error' in failed) {
+      expect(failed.status).toBe(410);
+    }
+  });
+
+  it('allows exactly 100 views for limit=100', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', undefined, 100);
+    
+    for (let i = 0; i < 100; i++) {
+      const res = await getPaste(db, paste.id);
+      expect('paste' in res).toBe(true);
+    }
+
+    const failed = await getPaste(db, paste.id);
+    expect('error' in failed).toBe(true);
+    if ('error' in failed) {
+      expect(failed.status).toBe(410);
+    }
+  });
+
+  it('creates unlimited paste with null view limit', async () => {
+    const paste = await createPaste(db, 'Public', '1h', undefined, null);
+    expect(paste.maxViews).toBeNull();
+
+    const stored = db._storage.get(paste.id);
+    expect(stored?.max_views).toBeNull();
+    expect(stored?.views_remaining).toBeNull();
+  });
+
+  it('creates unlimited paste when view limit is omitted', async () => {
+    const paste = await createPaste(db, 'Public', '1h');
+    expect(paste.maxViews).toBeNull();
+
+    const stored = db._storage.get(paste.id);
+    expect(stored?.max_views).toBeNull();
+    expect(stored?.views_remaining).toBeNull();
+  });
+
+  it('creates burn-after-reading paste correctly', async () => {
+    const paste = await createPaste(db, 'Secret', '1h', undefined, 1);
+    expect(paste.maxViews).toBe(1);
+
+    const stored = db._storage.get(paste.id);
+    expect(stored?.max_views).toBe(1);
+    expect(stored?.views_remaining).toBe(1);
+  });
+
+  it('password + burn-after-reading works correctly', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', 'password123', 1);
+    
+    // getPaste should return 401 (password required), not consume a view
+    const getRes = await getPaste(db, paste.id);
+    expect('error' in getRes).toBe(true);
+    if ('error' in getRes) {
+      expect(getRes.status).toBe(401);
+    }
+
+    // Wrong password should not consume a view
+    const wrongRes = await unlockPaste(db, paste.id, 'wrongpassword');
+    expect('error' in wrongRes).toBe(true);
+    if ('error' in wrongRes) {
+      expect(wrongRes.status).toBe(401);
+    }
+
+    // Correct password should work and consume the view
+    const successRes = await unlockPaste(db, paste.id, 'password123');
+    expect('paste' in successRes).toBe(true);
+
+    // Second correct password should fail (view exhausted)
+    const exhaustedRes = await unlockPaste(db, paste.id, 'password123');
+    expect('error' in exhaustedRes).toBe(true);
+    if ('error' in exhaustedRes) {
+      expect(exhaustedRes.status).toBe(410);
+    }
+  });
+
+  it('password + view limit=5 works correctly', async () => {
+    const paste = await createPaste(db, 'Secret', '1d', 'password123', 5);
+    
+    for (let i = 0; i < 5; i++) {
+      const res = await unlockPaste(db, paste.id, 'password123');
+      expect('paste' in res).toBe(true);
+    }
+
+    const exhaustedRes = await unlockPaste(db, paste.id, 'password123');
+    expect('error' in exhaustedRes).toBe(true);
+    if ('error' in exhaustedRes) {
+      expect(exhaustedRes.status).toBe(410);
+    }
+  });
+
+  it('expiration + view limit combination', async () => {
+    const paste = await createPaste(db, 'Combo', '1d', undefined, 5);
+    
+    // Should be accessible
+    const first = await getPaste(db, paste.id);
+    expect('paste' in first).toBe(true);
+
+    // Force expiration
+    const row = db._storage.get(paste.id)!;
+    db._storage.set(paste.id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
+
+    // Should be expired
+    const expired = await getPaste(db, paste.id);
+    expect('error' in expired).toBe(true);
+    if ('error' in expired) {
+      expect(expired.status).toBe(410);
     }
   });
 
