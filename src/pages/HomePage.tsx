@@ -154,7 +154,7 @@ export function HomePage() {
         </div>
       )}
 
-      {/* Feature Section */}
+      {/* Feature Section
       {!isCreated && (
         <div className="mt-[40px]">
           <hr className="border-[#d9dee7]" />
@@ -191,7 +191,7 @@ export function HomePage() {
             </div>
           </div>
         </div>
-      )}
+      )} */}
 
       {/* QR Modal */}
       {showQr && result && (
