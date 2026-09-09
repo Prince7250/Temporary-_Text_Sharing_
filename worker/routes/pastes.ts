@@ -5,6 +5,17 @@ import { createPaste, getPaste, unlockPaste } from '../services/paste-service';
 import { checkRateLimit } from '../services/rate-limiter';
 import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
 
+/** Log only the error name/message and cause chain. Never log stack traces,
+ *  which may contain SQL-bound values (content, passwords, hashes). */
+function logSafeError(operation: string, error: unknown): void {
+  if (error instanceof Error) {
+    const cause = error.cause instanceof Error ? ` | cause: ${error.cause.message}` : '';
+    console.error(`[${operation}] ${error.name}: ${error.message}${cause}`);
+  } else {
+    console.error(`[${operation}] Unknown error`);
+  }
+}
+
 export async function handleCreatePaste(request: Request, env: Env): Promise<Response> {
   // Reject obviously oversized requests before parsing the body
   const contentLength = request.headers.get('Content-Length');
@@ -50,7 +61,7 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
     const result = await createPaste(env.DB, body.content, body.expiration, body.password, body.viewLimit);
     return jsonResponse(result, 201);
   } catch (error) {
-    console.error('[createPaste] Error:', error instanceof Error ? error.stack : error);
+    logSafeError('createPaste', error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
@@ -67,7 +78,7 @@ export async function handleGetPaste(id: string, env: Env): Promise<Response> {
     }
     return jsonResponse(result.paste);
   } catch (error) {
-    console.error('[getPaste] Error:', error instanceof Error ? error.stack : error);
+    logSafeError('getPaste', error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
@@ -98,7 +109,7 @@ export async function handleUnlockPaste(id: string, request: Request, env: Env):
     }
     return jsonResponse(result.paste);
   } catch (error) {
-    console.error('[unlockPaste] Error:', error instanceof Error ? error.stack : error);
+    logSafeError('unlockPaste', error);
     return errorResponse('An internal error occurred. Please try again.', 500);
   }
 }
