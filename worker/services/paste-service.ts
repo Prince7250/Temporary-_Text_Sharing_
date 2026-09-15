@@ -50,33 +50,10 @@ export async function getPaste(
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const now = Math.floor(Date.now() / 1000);
 
-  // Attempt atomic decrement if not password protected
-  const { results } = await db.prepare(`
-    UPDATE pastes 
-    SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
-    WHERE id = ? 
-      AND password_hash IS NULL
-      AND (expires_at IS NULL OR expires_at > ?)
-      AND (views_remaining IS NULL OR views_remaining > 0)
-    RETURNING id, content, created_at, expires_at, max_views, views_remaining
-  `).bind(id, now).all<PasteRow>();
-
-  if (results && results.length > 0) {
-    const row = results[0];
-    return {
-      paste: {
-        id: row.id,
-        content: row.content,
-        createdAt: new Date(row.created_at * 1000).toISOString(),
-        expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
-        viewsRemaining: row.views_remaining,
-      },
-    };
-  }
-
-  // If the atomic update failed, find out why to return the correct error.
+  // First do a cheap read to check if paste exists, is expired, or needs a password.
+  // This saves a D1 Write operation on pastes that don't have view limits!
   const row = await db
-    .prepare('SELECT id, expires_at, password_hash, views_remaining FROM pastes WHERE id = ?')
+    .prepare('SELECT id, content, created_at, expires_at, password_hash, max_views, views_remaining FROM pastes WHERE id = ?')
     .bind(id)
     .first<PasteRow>();
 
@@ -89,11 +66,51 @@ export async function getPaste(
   if (row.password_hash !== null) {
     return { error: 'PASSWORD_REQUIRED', status: 401 };
   }
-  if (row.views_remaining !== null && row.views_remaining <= 0) {
+
+  // If there is no view limit, we just return it. 1 D1 Read used.
+  if (row.views_remaining === null) {
+    return {
+      paste: {
+        id: row.id,
+        content: row.content,
+        createdAt: new Date(row.created_at * 1000).toISOString(),
+        expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
+        viewsRemaining: null,
+      },
+    };
+  }
+
+  // If there is a view limit, it must be > 0 (checked next).
+  if (row.views_remaining <= 0) {
     return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }
 
-  return { error: 'Paste not found.', status: 404 };
+  // View limit exists and is > 0. Perform the atomic decrement.
+  const { results } = await db.prepare(`
+    UPDATE pastes 
+    SET views_remaining = views_remaining - 1
+    WHERE id = ? 
+      AND password_hash IS NULL
+      AND (expires_at IS NULL OR expires_at > ?)
+      AND views_remaining > 0
+    RETURNING id, content, created_at, expires_at, max_views, views_remaining
+  `).bind(id, now).all<PasteRow>();
+
+  if (results && results.length > 0) {
+    const finalRow = results[0];
+    return {
+      paste: {
+        id: finalRow.id,
+        content: finalRow.content,
+        createdAt: new Date(finalRow.created_at * 1000).toISOString(),
+        expiresAt: finalRow.expires_at !== null ? new Date(finalRow.expires_at * 1000).toISOString() : null,
+        viewsRemaining: finalRow.views_remaining,
+      },
+    };
+  }
+
+  // The update failed due to concurrency depletion
+  return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
 }
 
 export async function unlockPaste(

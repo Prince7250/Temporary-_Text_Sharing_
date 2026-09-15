@@ -1,38 +1,47 @@
 {
-  "name": "pastedrop",
-  "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b tsconfig.app.json && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "worker:dev": "wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
-    "db:create": "wrangler d1 create pastedrop-db",
-    "db:migrate:local": "wrangler d1 migrations apply pastedrop-db --local",
-    "db:migrate:prod": "wrangler d1 migrations apply pastedrop-db --remote"
-  },
-  "dependencies": {
-    "qrcode": "^1.5.4",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "react-router-dom": "^7.1.0"
-  },
-  "devDependencies": {
-    "@cloudflare/workers-types": "^4.20241230.0",
-    "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^3.0.4",
-    "wrangler": "^3.99.0"
-  }
+    "name": "pastedrop",
+    "private": true,
+    "version": "1.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "tsc -b tsconfig.app.json && vite build",
+        "preview": "vite preview",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "worker:dev": "wrangler dev",
+        "deploy": "npm run build && wrangler deploy",
+        "db:create": "wrangler d1 create pastedrop-db",
+        "db:migrate:local": "wrangler d1 migrations apply pastedrop-db --local",
+        "db:migrate:prod": "wrangler d1 migrations apply pastedrop-db --remote",
+        "build:extension": "vite build -c vite.ext.config.ts && node copy-ext-assets.cjs",
+        "load:smoke": "k6 run load-tests/smoke.js",
+        "load:homepage": "k6 run load-tests/homepage.js",
+        "load:create": "k6 run load-tests/create-paste.js",
+        "load:read": "k6 run load-tests/read-paste.js",
+        "load:unlock": "k6 run load-tests/password-unlock.js",
+        "load:view-limit": "k6 run load-tests/view-limit.js",
+        "load:mixed": "k6 run load-tests/mixed-workload.js",
+        "load:breakpoint": "k6 run load-tests/breakpoint.js"
+    },
+    "dependencies": {
+        "qrcode": "^1.5.4",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "react-router-dom": "^7.1.0"
+    },
+    "devDependencies": {
+        "@cloudflare/workers-types": "^4.20241230.0",
+        "@types/qrcode": "^1.5.6",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "@vitejs/plugin-react": "^4.3.4",
+        "autoprefixer": "^10.4.20",
+        "postcss": "^8.4.49",
+        "tailwindcss": "^3.4.17",
+        "typescript": "^5.7.2",
+        "vite": "^6.0.5",
+        "vitest": "^3.0.4",
+        "wrangler": "^3.99.0"
+    }
 }

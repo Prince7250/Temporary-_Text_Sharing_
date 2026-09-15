@@ -159,46 +159,6 @@ export function HomePage() {
         </div>
       )}
 
-      {/* Feature Section
-      {!isCreated && (
-        <div className="mt-[40px]">
-          <hr className="border-[#d9dee7]" />
-          <div className="mt-[24px] grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-6">
-            <div className="flex flex-col gap-2">
-              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-              <div>
-                <h3 className="font-semibold text-gray-900 text-base">End-to-end private</h3>
-                <p className="text-sm text-slate-500 mt-1">Your content is not indexed</p>
-              </div>
-            </div>
-            
-            <div className="flex flex-col gap-2">
-              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div>
-                <h3 className="font-semibold text-gray-900 text-base">Auto expires</h3>
-                <p className="text-sm text-slate-500 mt-1">Set a time limit</p>
-              </div>
-            </div>
-            
-            <div className="flex flex-col gap-2">
-              <svg className="w-6 h-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              <div>
-                <h3 className="font-semibold text-gray-900 text-base">Control access</h3>
-                <p className="text-sm text-slate-500 mt-1">View limits and passwords</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )} */}
-
-      {/* QR Modal */}
       {showQr && result && (
         <Suspense fallback={null}>
           <QrModal

@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "PasteDrop",
+  "version": "1.0.0",
+  "description": "Quickly share text privately using PasteDrop.",
+  "permissions": ["contextMenus", "storage", "scripting", "activeTab"],
+  "host_permissions": ["https://pastedrop.princeagrawal7250.workers.dev/*"],
+  "background": {
+    "service_worker": "assets/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "extension/popup/index.html",
+    "default_title": "PasteDrop"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

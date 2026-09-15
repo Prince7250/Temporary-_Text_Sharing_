@@ -3,6 +3,7 @@ import { MAX_CONTENT_SIZE } from '../config';
 import { jsonResponse, errorResponse } from '../utils/response';
 import { createPaste, getPaste, unlockPaste } from '../services/paste-service';
 import { checkRateLimit } from '../services/rate-limiter';
+import { readJsonBody } from '../utils/body-parser';
 import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
 
 /** Log only the error name/message and cause chain. Never log stack traces,
@@ -32,8 +33,11 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
 
   let body: CreatePasteRequest;
   try {
-    body = await request.json() as CreatePasteRequest;
-  } catch {
+    body = await readJsonBody<CreatePasteRequest>(request, MAX_CONTENT_SIZE + 1024);
+  } catch (err: any) {
+    if (err.message === 'Payload too large') {
+      return errorResponse('Request body too large.', 413);
+    }
     return errorResponse('Invalid JSON body.', 400);
   }
 
@@ -97,8 +101,11 @@ export async function handleUnlockPaste(id: string, request: Request, env: Env):
 
   let body: UnlockPasteRequest;
   try {
-    body = await request.json() as UnlockPasteRequest;
-  } catch {
+    body = await readJsonBody<UnlockPasteRequest>(request, 10 * 1024); // 10KB max
+  } catch (err: any) {
+    if (err.message === 'Payload too large') {
+      return errorResponse('Request body too large.', 413);
+    }
     return errorResponse('Invalid JSON body.', 400);
   }
 

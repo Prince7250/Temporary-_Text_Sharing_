@@ -28,8 +28,8 @@ export function CreateButton({ onClick, loading, disabled }: CreateButtonProps) 
         </>
       ) : (
         <>
-          Create Link
-          <svg className="w-[14px] h-[14px] ml-1.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <span>Create Link</span>
+          <svg className="w-[24px] h-[24px] shrink-0 ml-1 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="9 10 4 15 9 20" />
             <path d="M20 4v7a4 4 0 01-4 4H4" />
           </svg>

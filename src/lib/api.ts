@@ -22,13 +22,15 @@ export interface FetchPasteResult {
   viewsRemaining: number | null;
 }
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+
 export async function createPaste(
   content: string,
   expiration: string,
   password?: string,
   viewLimit?: number | null
 ): Promise<CreatePasteResult> {
-  const response = await fetch('/api/pastes', {
+  const response = await fetch(`${API_BASE}/api/pastes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, expiration, password, viewLimit }),
@@ -44,7 +46,7 @@ export async function createPaste(
 }
 
 export async function fetchPaste(id: string): Promise<FetchPasteResult> {
-  const response = await fetch(`/api/pastes/${encodeURIComponent(id)}`);
+  const response = await fetch(`${API_BASE}/api/pastes/${encodeURIComponent(id)}`);
   const data = await response.json();
 
   if (!response.ok) {
@@ -55,7 +57,7 @@ export async function fetchPaste(id: string): Promise<FetchPasteResult> {
 }
 
 export async function unlockPaste(id: string, password?: string): Promise<FetchPasteResult> {
-  const response = await fetch(`/api/pastes/${encodeURIComponent(id)}/unlock`, {
+  const response = await fetch(`${API_BASE}/api/pastes/${encodeURIComponent(id)}/unlock`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),

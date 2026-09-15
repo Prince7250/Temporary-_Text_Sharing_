@@ -16,3 +16,12 @@ migrations_dir = "migrations"
 
 [triggers]
 crons = ["0 * * * *"]
+
+[env.staging]
+name = "pastedrop-staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "pastedrop-staging-db"
+database_id = "1c0c6ff3-b1b6-4865-990b-bf56bf0daac8"
+migrations_dir = "migrations"
