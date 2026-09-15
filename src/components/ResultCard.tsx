@@ -28,17 +28,17 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
         <h2 className="text-lg font-medium text-gray-900">Your link is ready</h2>
         <div className="flex flex-wrap items-center gap-2">
           {viewLimit === 1 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-700 ring-1 ring-inset ring-orange-700/10">
+            <span className="badge bg-orange-50 text-orange-700 ring-orange-700/10">
               🔥 Burn after reading
             </span>
           )}
           {viewLimit !== null && viewLimit !== undefined && viewLimit > 1 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-700/10">
+            <span className="badge bg-gray-100 text-gray-700 ring-gray-700/10">
               {viewLimit} views remaining
             </span>
           )}
           {isProtected && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">
+            <span className="badge bg-blue-50 text-blue-700 ring-blue-700/10">
               <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
               </svg>
@@ -56,7 +56,7 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
           <button
             type="button"
             onClick={() => copy(url)}
-            className="flex-shrink-0 inline-flex items-center justify-center rounded bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors h-full"
+            className="btn-primary flex-shrink-0 px-4 py-1.5 text-sm h-full"
           >
             {copied ? 'Copied!' : 'Copy Link'}
           </button>
@@ -66,7 +66,7 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
           <button
             type="button"
             onClick={onGenerateQr}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors h-10"
+            className="btn-secondary flex-1 sm:flex-none gap-2 px-4 h-10 text-sm"
           >
             <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
@@ -77,7 +77,7 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
           <button
             type="button"
             onClick={onCreateAnother}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors h-10"
+            className="btn-secondary flex-1 sm:flex-none px-4 h-10 text-sm"
           >
             New Paste
           </button>

@@ -18,7 +18,7 @@ export function ViewPage() {
 
   if (!id) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="page-container">
         <ErrorState
           title="Text not found"
           message="No paste ID was provided."
@@ -70,7 +70,7 @@ function ViewPageContent({ id }: { id: string }) {
 
   if (state.status === 'expired') {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="page-container">
         <ErrorState
           title="This text has expired"
           message="The content is no longer available."
@@ -81,7 +81,7 @@ function ViewPageContent({ id }: { id: string }) {
 
   if (state.status === 'not-found') {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="page-container">
         <ErrorState
           title="Text not found"
           message="This text could not be found. The link may not exist or may have expired."
@@ -92,7 +92,7 @@ function ViewPageContent({ id }: { id: string }) {
 
   if (state.status === 'error') {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+      <div className="page-container">
         <ErrorState
           title="Something went wrong"
           message={state.message}

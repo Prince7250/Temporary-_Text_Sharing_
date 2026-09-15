@@ -10,7 +10,7 @@ export function CreateButton({ onClick, loading, disabled }: CreateButtonProps) 
       type="button"
       onClick={onClick}
       disabled={disabled || loading}
-      className="inline-flex w-full sm:w-[160px] h-[48px] items-center justify-center gap-2 rounded-[6px] bg-[#2563eb] px-4 text-[16px] font-bold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+      className="btn-primary w-full sm:w-[160px] h-[48px] gap-2 px-4 text-[16px] font-bold"
     >
       {loading ? (
         <>

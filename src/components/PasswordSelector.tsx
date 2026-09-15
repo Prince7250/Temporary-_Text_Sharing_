@@ -45,7 +45,7 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
           checked={isEnabled}
           onChange={handleToggle}
           disabled={disabled}
-          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 transition-colors"
+          className="form-checkbox"
         />
         <label htmlFor="enable-password" className="ml-2 block text-sm font-medium text-gray-700 cursor-pointer">
           Set a password (optional)
@@ -62,7 +62,7 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
                 onChange={handlePasswordChange}
                 disabled={disabled}
                 placeholder="Password (min 8 chars)"
-                className="block w-full text-sm rounded-md border border-gray-200 px-3 py-1.5 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-500 shadow-sm"
+                className="form-input text-sm px-3 py-1.5"
                 autoFocus
               />
             </div>
@@ -74,10 +74,10 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Confirm password"
-                  className={`block w-full text-sm rounded-md border px-3 py-1.5 focus:outline-none focus:ring-1 shadow-sm ${
+                  className={`form-input text-sm px-3 py-1.5 ${
                     isMismatch 
-                      ? 'border-red-300 focus:border-red-500 focus:ring-red-500' 
-                      : 'border-gray-200 focus:border-blue-500 focus:ring-blue-500'
+                      ? '!border-red-300 focus:!border-red-500 focus:!ring-red-500' 
+                      : ''
                   }`}
                 />
               </div>
@@ -98,7 +98,7 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
                 type="checkbox"
                 checked={showPassword}
                 onChange={(e) => setShowPassword(e.target.checked)}
-                className="h-3 w-3 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                className="form-checkbox h-3 w-3"
               />
               <label htmlFor="show-password" className="ml-1.5 block text-xs text-gray-500 cursor-pointer">
                 Show password

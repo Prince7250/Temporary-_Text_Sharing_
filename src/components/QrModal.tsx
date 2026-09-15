@@ -132,7 +132,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
             type="button"
             onClick={handleDownload}
             disabled={!dataUrl}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="btn-primary flex-1 gap-2 px-4 py-2 text-sm"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -142,7 +142,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
           <button
             type="button"
             onClick={() => copy(url)}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+            className="btn-secondary flex-1 gap-2 px-4 py-2 text-sm"
           >
             {copied ? 'Copied!' : 'Copy Link'}
           </button>

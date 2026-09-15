@@ -18,7 +18,7 @@ export function ExpirationSelector({ value, onChange, disabled }: ExpirationSele
         value={value}
         onChange={(e) => onChange(e.target.value as ExpirationValue)}
         disabled={disabled}
-        className="block w-full sm:w-40 h-[38px] bg-white pl-3 pr-8 text-sm font-medium text-gray-900 border border-[#d9dee7] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 cursor-pointer hover:bg-gray-50 rounded-md transition-colors"
+        className="form-select w-full sm:w-40 h-[38px] pl-3 pr-8"
       >
         {EXPIRATION_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>

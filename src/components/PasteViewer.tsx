@@ -27,13 +27,13 @@ export function PasteViewer({ content, createdAt, expiresAt }: PasteViewerProps)
           <button
             type="button"
             onClick={() => copy(content)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+            className="btn-primary gap-1.5 px-3.5 py-1.5 text-sm"
           >
             {copied ? 'Copied!' : 'Copy Text'}
           </button>
           <Link
             to="/"
-            className="inline-flex items-center rounded-md border border-gray-300 bg-white px-3.5 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+            className="btn-secondary px-3.5 py-1.5 text-sm"
           >
             New
           </Link>
