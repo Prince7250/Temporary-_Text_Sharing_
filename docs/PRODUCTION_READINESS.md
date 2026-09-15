@@ -8,7 +8,7 @@
 | FREE PLAN | 🟢 GREEN | Write-avoidance logic implemented. D1 reads stay under 5M/day easily |
 | PERFORMANCE | 🟢 GREEN | No-store caching for API, 1-year caching for static assets |
 | D1 | 🟢 GREEN | Queries optimized, expired paste cleanup uses indexed `expires_at` column |
-| DOMAIN READY | 🟢 GREEN | Code uses `window.location.origin` / `VITE_API_BASE_URL` exclusively |
+| DOMAIN READY | 🟢 GREEN | Code uses `window.location.origin` / `VITE_EXTENSION_API_BASE_URL` exclusively |
 | EXTENSION | 🟢 GREEN | Generates proper base URLs via `.env.production`, no workers.dev hardcoded |
 | MONITORING | 🟡 YELLOW | Needs Cloudflare Dashboard rules activated manually (see below) |
 
@@ -61,7 +61,7 @@ To move from `workers.dev` to your custom domain:
 2. **Worker Custom Domains:** Go to your Production Worker -> Triggers -> Custom Domains -> Add your domain.
 3. **Frontend Config:** Update `.env.production` in your repository:
    ```env
-   VITE_API_BASE_URL=https://your-custom-domain.com
+   VITE_EXTENSION_API_BASE_URL=https://your-custom-domain.com
    ```
 4. **Deploy:** Run `npm run deploy` (this uploads the newly built frontend assets pointing to the correct API base).
 5. **Extension Rebuild:** Run `npm run build:extension` to generate the final ZIP for the Chrome Web Store (it will automatically read `.env.production` for `host_permissions`).

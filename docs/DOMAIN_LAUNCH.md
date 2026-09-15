@@ -26,11 +26,11 @@ This guide provides the exact sequence of manual steps to transition PasteDrop f
 - Navigate to the **Triggers** tab -> **Custom Domains**.
 - Click **Add Custom Domain** and enter your new domain (e.g., `pastedrop.com` and `www.pastedrop.com`). Cloudflare will automatically provision SSL certificates.
 
-**3. Update VITE_API_BASE_URL**
+**3. Update VITE_EXTENSION_API_BASE_URL**
 - Open the `.env.production` file in your repository.
 - Update the value to your new domain:
   ```env
-  VITE_API_BASE_URL=https://pastedrop.com
+  VITE_EXTENSION_API_BASE_URL=https://pastedrop.com
   ```
 
 **4. Deploy Frontend**

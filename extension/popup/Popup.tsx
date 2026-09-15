@@ -9,7 +9,7 @@ import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from "../../src/co
 import type { ExpirationValue, ViewLimitValue } from "../../src/config/app";
 import { formatCharacterCount, formatByteSize } from "../../src/lib/format";
 
-const APP_URL = import.meta.env.VITE_API_BASE_URL || "https://pastedrop.princeagrawal7250.workers.dev";
+const APP_URL = import.meta.env.VITE_EXTENSION_API_BASE_URL || "https://temporary--text-sharing.princeagrawal7250.workers.dev";
 
 export function Popup() {
   const [content, setContent] = useState("");

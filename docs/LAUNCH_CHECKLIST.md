@@ -14,7 +14,7 @@
 - [ ] Domain added to Cloudflare
 - [ ] Worker Custom Domain connected
 - [ ] HTTPS working
-- [ ] `VITE_API_BASE_URL` updated in `.env.production`
+- [ ] `VITE_EXTENSION_API_BASE_URL` updated in `.env.production`
 - [ ] Frontend deployed (`npm run deploy`)
 - [ ] Paste creation tested
 - [ ] Paste reading tested

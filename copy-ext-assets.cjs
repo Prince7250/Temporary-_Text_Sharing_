@@ -5,8 +5,8 @@ const dest = path.join(__dirname, "dist-extension");
 
 // Read URL from .env.production
 const envProd = fs.readFileSync(path.join(__dirname, ".env.production"), "utf-8");
-const baseUrlMatch = envProd.match(/VITE_API_BASE_URL=(.+)/);
-const baseUrl = baseUrlMatch ? baseUrlMatch[1].trim() : "https://pastedrop.princeagrawal7250.workers.dev";
+const baseUrlMatch = envProd.match(/VITE_EXTENSION_API_BASE_URL=(.+)/);
+const baseUrl = baseUrlMatch ? baseUrlMatch[1].trim() : "https://temporary--text-sharing.princeagrawal7250.workers.dev";
 
 const manifestPath = path.join(__dirname, "extension/manifest.json");
 let manifest = fs.readFileSync(manifestPath, "utf-8");

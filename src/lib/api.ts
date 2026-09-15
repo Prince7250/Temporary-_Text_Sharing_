@@ -22,7 +22,10 @@ export interface FetchPasteResult {
   viewsRemaining: number | null;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+// Use relative URL for web to avoid CORS entirely.
+// Use absolute URL for the Chrome Extension (which bypasses CORS via host_permissions).
+const IS_EXTENSION = window.location.protocol === 'chrome-extension:';
+const API_BASE = IS_EXTENSION ? (import.meta.env.VITE_EXTENSION_API_BASE_URL || '') : '';
 
 export async function createPaste(
   content: string,
