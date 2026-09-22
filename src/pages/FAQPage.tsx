@@ -62,92 +62,114 @@ export function FAQPage() {
           isOpen={openIndex === 0}
           onToggle={() => toggle(0)}
           question="What is Txtli?"
-          answer={<p>Txtli is a temporary text-sharing service that lets users create a private link to share text without creating an account.</p>}
+          answer={<p>Txtli is a temporary text-sharing service that lets users create a private link to share text instantly.</p>}
         />
         <FAQItem
           isOpen={openIndex === 1}
           onToggle={() => toggle(1)}
           question="Do I need an account?"
-          answer={<p>No. Txtli does not require an account for normal use.</p>}
+          answer={<p>No. Txtli is completely anonymous and does not require an account to create or view pastes.</p>}
         />
         <FAQItem
           isOpen={openIndex === 2}
           onToggle={() => toggle(2)}
-          question="How long does a paste remain available?"
-          answer={<p>Users can select an expiration period when creating a paste. Once the expiration time is reached, the paste is no longer available.</p>}
+          question="How does sharing work?"
+          answer={
+            <ol className="list-decimal pl-5 mt-2 space-y-1">
+              <li>Enter or paste your text into the editor.</li>
+              <li>Select your desired expiration time and optional view limits or password.</li>
+              <li>Click &quot;Create Link&quot;.</li>
+              <li>Share the generated URL with your recipient. Anyone with the URL (and password, if set) can view the text until it expires.</li>
+            </ol>
+          }
         />
         <FAQItem
           isOpen={openIndex === 3}
           onToggle={() => toggle(3)}
-          question="Can I protect a paste with a password?"
-          answer={<p>Users can optionally set a password when creating a paste. The password is required before the protected content can be viewed.</p>}
+          question="How long are pastes available?"
+          answer={<p>You can choose an expiration period ranging from 10 minutes up to 30 days, or choose &quot;Never&quot;. Once the time is reached, the paste becomes immediately inaccessible.</p>}
         />
         <FAQItem
           isOpen={openIndex === 4}
           onToggle={() => toggle(4)}
-          question="What is the View Limit feature?"
-          answer={
-            <>
-              <p>Users can limit how many times a paste can be viewed. Available limits include:</p>
-              <ul className="list-disc pl-5 mt-2 space-y-1">
-                <li>Unlimited</li>
-                <li>Burn after reading (1 view)</li>
-                <li>5 views</li>
-                <li>10 views</li>
-                <li>25 views</li>
-                <li>50 views</li>
-                <li>100 views</li>
-              </ul>
-            </>
-          }
+          question="What happens when a paste expires?"
+          answer={<p>The application immediately blocks access to the paste, returning an error that it is no longer available. A scheduled automated system periodically deletes expired records from our database permanently.</p>}
         />
         <FAQItem
           isOpen={openIndex === 5}
           onToggle={() => toggle(5)}
-          question='What does "Burn after reading" mean?'
-          answer={<p>The paste is available for one successful view and is then automatically unavailable.</p>}
+          question="What is a View Limit?"
+          answer={
+            <>
+              <p>You can limit how many times a paste can be successfully viewed (e.g., 5, 10, or 100 views). Once the limit is reached, the link becomes permanently inactive.</p>
+            </>
+          }
         />
         <FAQItem
           isOpen={openIndex === 6}
           onToggle={() => toggle(6)}
-          question="Does opening a protected paste with the wrong password consume a view?"
-          answer={<p>No. Failed password attempts do not consume a view.</p>}
+          question="What does 'Burn after reading' mean?"
+          answer={<p>This sets the view limit to exactly 1. The paste is available for one successful view, after which it instantly becomes permanently inaccessible.</p>}
         />
         <FAQItem
           isOpen={openIndex === 7}
           onToggle={() => toggle(7)}
-          question="Is my paste publicly searchable?"
-          answer={<p>Txtli does not intentionally index paste content for public search engines.</p>}
+          question="Can I protect a paste with a password?"
+          answer={<p>Yes. You can optionally set a password. The recipient must enter this exact password before the server will release the text content to them.</p>}
         />
         <FAQItem
           isOpen={openIndex === 8}
           onToggle={() => toggle(8)}
-          question="Can I recover an expired or deleted paste?"
-          answer={<p>No. Once a paste expires or its view limit is exhausted, the content cannot be recovered through Txtli.</p>}
+          question="Are passwords stored securely?"
+          answer={<p>We never store your password in plain text. Instead, we generate a unique cryptographic salt and store a heavily hashed version (using PBKDF2) to verify access, ensuring your password cannot be easily reversed.</p>}
         />
         <FAQItem
           isOpen={openIndex === 9}
           onToggle={() => toggle(9)}
-          question="Is Txtli free to use?"
-          answer={<p>Txtli is designed for simple temporary text sharing without requiring an account.</p>}
+          question="Does a wrong password attempt consume a view?"
+          answer={<p>No. View limits are only consumed when the correct password is provided and the paste content is successfully released to the viewer.</p>}
         />
         <FAQItem
           isOpen={openIndex === 10}
           onToggle={() => toggle(10)}
-          question="Can I share sensitive information?"
-          answer={<p>Users should always exercise caution and should not share highly sensitive information unless they understand the risks. Txtli is designed for temporary/private sharing, not as a permanent secure vault.</p>}
+          question="Are pastes private / end-to-end encrypted?"
+          answer={<p>Pastes are private in the sense that they are unlisted—only people with the exact, randomly generated link can access them. However, they are <strong>not</strong> end-to-end encrypted. The text is stored securely on our infrastructure but is accessible to the application server in order to serve it to viewers.</p>}
         />
         <FAQItem
           isOpen={openIndex === 11}
           onToggle={() => toggle(11)}
-          question="What happens if Txtli is unavailable?"
-          answer={<p>Txtli depends on its infrastructure and may occasionally experience maintenance, outages, or temporary service limitations.</p>}
+          question="Can I edit or manually delete a paste?"
+          answer={<p>No. Because Txtli requires no accounts, there is no way to verify ownership of a paste after it is created. Therefore, pastes cannot be edited or manually deleted. They will automatically become inaccessible based on the expiration or view limits you set.</p>}
         />
         <FAQItem
           isOpen={openIndex === 12}
           onToggle={() => toggle(12)}
-          question="How can I report a problem or abuse?"
-          answer={<p>For questions or reports, please contact: <span className="font-mono text-sm">[YOUR SUPPORT EMAIL]</span></p>}
+          question="Can I recover an expired or depleted paste?"
+          answer={<p>No. Once a paste expires or its view limit is exhausted, it becomes permanently inaccessible and cannot be recovered.</p>}
+        />
+        <FAQItem
+          isOpen={openIndex === 13}
+          onToggle={() => toggle(13)}
+          question="Does Txtli use cookies or tracking analytics?"
+          answer={<p>No. The Txtli website does not use tracking cookies, advertising cookies, or third-party user analytics.</p>}
+        />
+        <FAQItem
+          isOpen={openIndex === 14}
+          onToggle={() => toggle(14)}
+          question="Does Txtli have a Chrome extension?"
+          answer={<p>Yes, we are developing a Chrome extension to let you quickly share text directly from your browser. (Status: Coming soon).</p>}
+        />
+        <FAQItem
+          isOpen={openIndex === 15}
+          onToggle={() => toggle(15)}
+          question="Can I share sensitive information?"
+          answer={<p>You should always exercise caution. While we use industry-standard security and unguessable links, Txtli is designed for simple, temporary sharing—not as an ultra-secure vault for highly classified or sensitive personal information.</p>}
+        />
+        <FAQItem
+          isOpen={openIndex === 16}
+          onToggle={() => toggle(16)}
+          question="How can I contact support?"
+          answer={<p>For questions or reports, please contact: <a href="mailto:support@txtli.in" className="font-mono text-sm text-blue-600 hover:underline">support@txtli.in</a></p>}
         />
       </div>
 

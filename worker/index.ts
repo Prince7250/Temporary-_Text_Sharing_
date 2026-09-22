@@ -41,7 +41,7 @@ export default {
     if (response.ok && pathname.startsWith('/assets/')) {
       response = new Response(response.body, response);
       response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-    } else if (response.ok && (pathname === '/' || pathname === '/index.html' || pathname === '/favicon.svg')) {
+    } else if (response.ok && (pathname === '/' || pathname === '/index.html' || pathname === '/favicon.png' || pathname === '/apple-touch-icon.png' || pathname === '/logo.png')) {
       response = new Response(response.body, response);
       response.headers.set('Cache-Control', 'public, max-age=3600');
     }
