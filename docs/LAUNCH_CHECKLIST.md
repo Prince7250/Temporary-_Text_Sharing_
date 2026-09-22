@@ -1,4 +1,4 @@
-# PasteDrop Launch Checklist
+# Txtli Launch Checklist
 
 ### BEFORE DOMAIN
 - [x] Security audit (Streaming body parser, CORS locked down)

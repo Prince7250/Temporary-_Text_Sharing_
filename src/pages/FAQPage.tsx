@@ -48,27 +48,27 @@ export function FAQPage() {
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to PasteDrop
+          Back to Txtli
         </Link>
       </div>
 
       <div className="mb-10">
         <h1 className="text-3xl font-bold text-gray-900 tracking-tight mb-2">Frequently Asked Questions</h1>
-        <p className="text-sm text-slate-500">Everything you need to know about sharing text securely with PasteDrop.</p>
+        <p className="text-sm text-slate-500">Everything you need to know about sharing text securely with Txtli.</p>
       </div>
 
       <div className="border-t border-gray-100">
         <FAQItem
           isOpen={openIndex === 0}
           onToggle={() => toggle(0)}
-          question="What is PasteDrop?"
-          answer={<p>PasteDrop is a temporary text-sharing service that lets users create a private link to share text without creating an account.</p>}
+          question="What is Txtli?"
+          answer={<p>Txtli is a temporary text-sharing service that lets users create a private link to share text without creating an account.</p>}
         />
         <FAQItem
           isOpen={openIndex === 1}
           onToggle={() => toggle(1)}
           question="Do I need an account?"
-          answer={<p>No. PasteDrop does not require an account for normal use.</p>}
+          answer={<p>No. Txtli does not require an account for normal use.</p>}
         />
         <FAQItem
           isOpen={openIndex === 2}
@@ -117,31 +117,31 @@ export function FAQPage() {
           isOpen={openIndex === 7}
           onToggle={() => toggle(7)}
           question="Is my paste publicly searchable?"
-          answer={<p>PasteDrop does not intentionally index paste content for public search engines.</p>}
+          answer={<p>Txtli does not intentionally index paste content for public search engines.</p>}
         />
         <FAQItem
           isOpen={openIndex === 8}
           onToggle={() => toggle(8)}
           question="Can I recover an expired or deleted paste?"
-          answer={<p>No. Once a paste expires or its view limit is exhausted, the content cannot be recovered through PasteDrop.</p>}
+          answer={<p>No. Once a paste expires or its view limit is exhausted, the content cannot be recovered through Txtli.</p>}
         />
         <FAQItem
           isOpen={openIndex === 9}
           onToggle={() => toggle(9)}
-          question="Is PasteDrop free to use?"
-          answer={<p>PasteDrop is designed for simple temporary text sharing without requiring an account.</p>}
+          question="Is Txtli free to use?"
+          answer={<p>Txtli is designed for simple temporary text sharing without requiring an account.</p>}
         />
         <FAQItem
           isOpen={openIndex === 10}
           onToggle={() => toggle(10)}
           question="Can I share sensitive information?"
-          answer={<p>Users should always exercise caution and should not share highly sensitive information unless they understand the risks. PasteDrop is designed for temporary/private sharing, not as a permanent secure vault.</p>}
+          answer={<p>Users should always exercise caution and should not share highly sensitive information unless they understand the risks. Txtli is designed for temporary/private sharing, not as a permanent secure vault.</p>}
         />
         <FAQItem
           isOpen={openIndex === 11}
           onToggle={() => toggle(11)}
-          question="What happens if PasteDrop is unavailable?"
-          answer={<p>PasteDrop depends on its infrastructure and may occasionally experience maintenance, outages, or temporary service limitations.</p>}
+          question="What happens if Txtli is unavailable?"
+          answer={<p>Txtli depends on its infrastructure and may occasionally experience maintenance, outages, or temporary service limitations.</p>}
         />
         <FAQItem
           isOpen={openIndex === 12}
@@ -156,7 +156,7 @@ export function FAQPage() {
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to PasteDrop
+          Back to Txtli
         </Link>
       </div>
     </div>

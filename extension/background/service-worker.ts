@@ -1,7 +1,7 @@
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "share-with-pastedrop",
-    title: "Share with PasteDrop",
+    title: "Share with Txtli",
     contexts: ["selection"]
   });
 });

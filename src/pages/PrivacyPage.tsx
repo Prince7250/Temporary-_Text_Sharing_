@@ -8,17 +8,17 @@ export function PrivacyPage() {
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to PasteDrop
+          Back to Txtli
         </Link>
       </div>
 
       <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-a:text-blue-600">
         <h1 className="text-3xl font-bold text-gray-900 tracking-tight mb-2">Privacy Policy</h1>
-        <p className="text-sm text-slate-500 mb-2">How PasteDrop handles information when you use the service.</p>
+        <p className="text-sm text-slate-500 mb-2">How Txtli handles information when you use the service.</p>
         <p className="text-sm text-slate-500 mb-10">Last updated: September 2026</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">1. Introduction</h2>
-        <p className="mb-4">PasteDrop is designed for temporary text sharing and aims to minimize the information required to use the service.</p>
+        <p className="mb-4">Txtli is designed for temporary text sharing and aims to minimize the information required to use the service.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">2. Information We Collect</h2>
         <p className="mb-4">We collect information that is strictly consistent with the operation of the application:</p>
@@ -41,13 +41,13 @@ export function PrivacyPage() {
         <p className="mb-4">These controls are intended to limit how long or how many times content can be accessed.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">6. Cookies and Local Storage</h2>
-        <p className="mb-4">PasteDrop only uses necessary local storage components (such as remembering your latest preferences for the user interface if applicable). We do not use tracking cookies or advertising cookies.</p>
+        <p className="mb-4">Txtli only uses necessary local storage components (such as remembering your latest preferences for the user interface if applicable). We do not use tracking cookies or advertising cookies.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">7. Logs and Security</h2>
         <p className="mb-4">Our infrastructure may process technical request information for security, abuse prevention, debugging, reliability, and service operation purposes.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">8. Third-Party Services</h2>
-        <p className="mb-4">PasteDrop utilizes Cloudflare Workers and D1 as its infrastructure to provide fast and secure service globally.</p>
+        <p className="mb-4">Txtli utilizes Cloudflare Workers and D1 as its infrastructure to provide fast and secure service globally.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">9. Data Retention</h2>
         <p className="mb-4">Temporary paste data is retained only as necessary to provide the temporary sharing functionality and is removed or made permanently unavailable after expiration or the exhaustion of its configured view limit.</p>
@@ -56,7 +56,7 @@ export function PrivacyPage() {
         <p className="mb-4">Reasonable technical measures are used to protect the service, while no internet service can guarantee absolute security.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">11. Children's Privacy</h2>
-        <p className="mb-4">PasteDrop is not intended to collect personal information from children and users should use the service responsibly.</p>
+        <p className="mb-4">Txtli is not intended to collect personal information from children and users should use the service responsibly.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">12. Changes to This Privacy Policy</h2>
         <p className="mb-4">This Privacy Policy may be updated when the service or its practices change.</p>
@@ -70,7 +70,7 @@ export function PrivacyPage() {
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to PasteDrop
+          Back to Txtli
         </Link>
       </div>
     </div>

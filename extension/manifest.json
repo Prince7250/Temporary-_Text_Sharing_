@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "PasteDrop",
+  "name": "Txtli",
   "version": "1.0.0",
-  "description": "Quickly share text privately using PasteDrop.",
+  "description": "Quickly share text privately using Txtli.",
   "permissions": ["contextMenus", "storage", "scripting", "activeTab"],
   "host_permissions": ["https://temporary--text-sharing.princeagrawal7250.workers.dev/*"],
   "background": {
@@ -11,7 +11,7 @@
   },
   "action": {
     "default_popup": "extension/popup/index.html",
-    "default_title": "PasteDrop"
+    "default_title": "Txtli"
   },
   "icons": {
     "16": "icons/icon16.png",

@@ -40,7 +40,7 @@ export function Footer() {
               target="_blank" 
               rel="noreferrer"
               className="inline-flex items-center text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-full transition-colors whitespace-nowrap shrink-0"
-              aria-label="Add PasteDrop to Chrome"
+              aria-label="Add Txtli to Chrome"
             >
               Add to Chrome <span aria-hidden="true" className="ml-0.5">→</span>
             </a>

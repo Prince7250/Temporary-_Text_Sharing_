@@ -1,6 +1,6 @@
-# PasteDrop Load Testing System
+# Txtli Load Testing System
 
-This repository contains a complete, automated k6-based load testing system for PasteDrop. It is designed to measure the real-world capacity of the Cloudflare Workers + D1 architecture by using a safely isolated staging environment.
+This repository contains a complete, automated k6-based load testing system for Txtli. It is designed to measure the real-world capacity of the Cloudflare Workers + D1 architecture by using a safely isolated staging environment.
 
 ## 1. Prerequisites
 
@@ -20,13 +20,13 @@ To completely recreate or update staging:
 
 1. **Create the staging database** (if not already done):
    ```powershell
-   npx wrangler d1 create pastedrop-staging-db
+   npx wrangler d1 create Txtli-staging-db
    ```
    *(Copy the `database_id` from the output into `wrangler.toml` under `[env.staging.d1_databases]`)*
 
 2. **Apply migrations to staging**:
    ```powershell
-   npx wrangler d1 migrations apply pastedrop-staging-db --remote --env staging
+   npx wrangler d1 migrations apply Txtli-staging-db --remote --env staging
    ```
 
 3. **Deploy the staging worker**:
@@ -85,6 +85,6 @@ The Cloudflare WAF (Web Application Firewall) will naturally block aggressive lo
 
 The staging database does not need explicit cleanup unless you approach the 10GB limit. You can drop and recreate the staging DB at any time using:
 ```powershell
-npx wrangler d1 delete pastedrop-staging-db
+npx wrangler d1 delete Txtli-staging-db
 ```
 Then repeat the Setup steps.

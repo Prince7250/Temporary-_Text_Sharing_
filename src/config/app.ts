@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  name: 'PasteDrop',
+  name: 'Txtli',
   tagline: 'Simple Temporary Text Sharing',
   description: 'Share text instantly with a simple temporary link. No signup required.',
   maxContentSize: 1_000_000, // 1 MB

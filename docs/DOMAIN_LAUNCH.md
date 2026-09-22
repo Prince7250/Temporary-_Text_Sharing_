@@ -1,6 +1,6 @@
 # Domain Setup & Launch Checklist
 
-This guide provides the exact sequence of manual steps to transition PasteDrop from the Cloudflare `workers.dev` subdomain to your custom production domain. 
+This guide provides the exact sequence of manual steps to transition Txtli from the Cloudflare `workers.dev` subdomain to your custom production domain. 
 
 ### Before Domain Purchase
 - [x] Security audit completed
@@ -22,15 +22,15 @@ This guide provides the exact sequence of manual steps to transition PasteDrop f
 - Verify that Cloudflare shows the domain as "Active".
 
 **2. Connect Worker Custom Domain**
-- Go to **Workers & Pages** -> click the `pastedrop` production worker.
+- Go to **Workers & Pages** -> click the `Txtli` production worker.
 - Navigate to the **Triggers** tab -> **Custom Domains**.
-- Click **Add Custom Domain** and enter your new domain (e.g., `pastedrop.com` and `www.pastedrop.com`). Cloudflare will automatically provision SSL certificates.
+- Click **Add Custom Domain** and enter your new domain (e.g., `Txtli.com` and `www.Txtli.com`). Cloudflare will automatically provision SSL certificates.
 
 **3. Update VITE_EXTENSION_API_BASE_URL**
 - Open the `.env.production` file in your repository.
 - Update the value to your new domain:
   ```env
-  VITE_EXTENSION_API_BASE_URL=https://pastedrop.com
+  VITE_EXTENSION_API_BASE_URL=https://Txtli.com
   ```
 
 **4. Deploy Frontend**
@@ -48,7 +48,7 @@ This guide provides the exact sequence of manual steps to transition PasteDrop f
   *(This creates the final ZIP-ready folder in `dist-extension/`, injecting the correct `host_permissions` into `manifest.json`).*
 
 **6. Manual Verification Check**
-- [ ] Visit `https://pastedrop.com` in your browser.
+- [ ] Visit `https://Txtli.com` in your browser.
 - [ ] Create a paste (Verify POST `/api/pastes` works).
 - [ ] Read the paste (Verify GET `/api/pastes/:id` works).
 - [ ] Create a password-protected paste & unlock it.

@@ -66,7 +66,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
     if (!dataUrl) return;
     const link = document.createElement('a');
     link.href = dataUrl;
-    link.download = `pastedrop-qr-${pasteId}.png`;
+    link.download = `txtli-qr-${pasteId}.png`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

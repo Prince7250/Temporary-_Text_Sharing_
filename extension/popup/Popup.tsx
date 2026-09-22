@@ -120,7 +120,7 @@ export function Popup() {
       <div className="flex items-center gap-2 mb-4 border-b pb-3 border-gray-100">
         <svg className="w-5 h-5 text-blue-600" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2.5L18.5 9H13V4.5zM6 20V4h5v6h6v10H6z"/></svg>
         <div>
-          <h1 className="font-bold text-gray-900 leading-tight">PasteDrop</h1>
+          <h1 className="font-bold text-gray-900 leading-tight">Txtli</h1>
           <p className="text-xs text-slate-500 leading-tight">share text privately</p>
         </div>
       </div>

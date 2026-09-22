@@ -1,8 +1,8 @@
-# PasteDrop
+# Txtli
 
 **Simple Temporary Text Sharing**
 
-PasteDrop is a minimal anonymous text-sharing service. Write or paste text, choose an expiration, get a shareable link. No account required.
+Txtli is a minimal anonymous text-sharing service. Write or paste text, choose an expiration, get a shareable link. No account required.
 
 ## Features
 

@@ -1,4 +1,4 @@
-# PasteDrop Production Readiness & Launch Checklist
+# Txtli Production Readiness & Launch Checklist
 
 ## Status Overview
 
@@ -22,7 +22,7 @@
 
 ## 2. Cloudflare Free Plan Safety & Limits
 
-The most critical bottleneck for PasteDrop on the Cloudflare Free Plan is the **100,000 D1 Writes per day** limit.
+The most critical bottleneck for Txtli on the Cloudflare Free Plan is the **100,000 D1 Writes per day** limit.
 - **Before optimization:** Every `GET` request (read) consumed 1 write to check view limits, heavily draining the write quota.
 - **After optimization:** Only `POST` creates and view-limited `GET` reads consume writes. Normal reads cost 0 writes (1 read).
 
@@ -38,7 +38,7 @@ The most critical bottleneck for PasteDrop on the Cloudflare Free Plan is the **
 
 ## 3. Rate Limiting Requirements (Cloudflare Dashboard)
 
-PasteDrop requires Cloudflare Web Application Firewall (WAF) Rate Limiting to prevent PBKDF2 CPU exhaustion and D1 Write exhaustion. 
+Txtli requires Cloudflare Web Application Firewall (WAF) Rate Limiting to prevent PBKDF2 CPU exhaustion and D1 Write exhaustion. 
 The Free plan allows **5 custom WAF rate limiting rules**. 
 
 **Rule 1: Create Paste Protection (D1 Write Exhaustion)**
