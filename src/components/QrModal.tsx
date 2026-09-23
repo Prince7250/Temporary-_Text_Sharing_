@@ -14,16 +14,19 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Generate QR code with centered logo as data URL
+  // Generate composite high-resolution QR code
   useEffect(() => {
     let isMounted = true;
 
     const generateCompositeQr = async () => {
       try {
+        const size = 1024;
         const canvas = document.createElement('canvas');
+        
+        // Generate standard square modules (100% reliable) with generous quiet zone
         await QRCode.toCanvas(canvas, url, {
-          width: 280,
-          margin: 2,
+          width: size,
+          margin: 4, 
           color: { dark: '#000000', light: '#ffffff' },
           errorCorrectionLevel: 'H',
         });
@@ -42,35 +45,23 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
 
         if (!isMounted) return;
 
-        const size = 280;
-        const bgSize = 64; // ~23% of QR width, very safe for H-level error correction
-        const logoSize = 44; // smaller than background for quiet zone
+        const center = size / 2;
+        // 22% diameter for the background circle (safe for H level, well under 30%)
+        const bgRadius = size * 0.11; 
+        // 16% width for the logo (centered inside the background)
+        const logoSize = size * 0.16; 
 
-        const bgX = (size - bgSize) / 2;
-        const bgY = (size - bgSize) / 2;
-        const logoX = (size - logoSize) / 2;
-        const logoY = (size - logoSize) / 2;
-        
-        // Draw white rounded background
+        // Draw clean white circular background
         ctx.fillStyle = '#ffffff';
-        const radius = 8;
         ctx.beginPath();
-        ctx.moveTo(bgX + radius, bgY);
-        ctx.lineTo(bgX + bgSize - radius, bgY);
-        ctx.quadraticCurveTo(bgX + bgSize, bgY, bgX + bgSize, bgY + radius);
-        ctx.lineTo(bgX + bgSize, bgY + bgSize - radius);
-        ctx.quadraticCurveTo(bgX + bgSize, bgY + bgSize, bgX + bgSize - radius, bgY + bgSize);
-        ctx.lineTo(bgX + radius, bgY + bgSize);
-        ctx.quadraticCurveTo(bgX, bgY + bgSize, bgX, bgY + bgSize - radius);
-        ctx.lineTo(bgX, bgY + radius);
-        ctx.quadraticCurveTo(bgX, bgY, bgX + radius, bgY);
-        ctx.closePath();
+        ctx.arc(center, center, bgRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Draw the logo centered on the background
-        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+        // Draw logo centered
+        const logoPos = center - (logoSize / 2);
+        ctx.drawImage(img, logoPos, logoPos, logoSize, logoSize);
 
-        setDataUrl(canvas.toDataURL('image/png'));
+        setDataUrl(canvas.toDataURL('image/png', 1.0));
       } catch (err) {
         console.error('QR generation failed:', err);
       }
@@ -141,7 +132,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
     >
       <div
         ref={dialogRef}
-        className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden"
+        className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
@@ -160,15 +151,17 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
         </div>
 
         {/* Content */}
-        <div className="px-5 py-6 flex flex-col items-center gap-4">
+        <div className="px-5 py-6 flex flex-col items-center gap-5">
           {dataUrl ? (
-            <img
-              src={dataUrl}
-              alt={`QR code linking to ${url}`}
-              className="w-56 h-56 rounded border border-gray-100"
-            />
+            <div className="bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
+              <img
+                src={dataUrl}
+                alt={`QR code linking to ${url}`}
+                className="w-52 h-52 object-contain"
+              />
+            </div>
           ) : (
-            <div className="w-56 h-56 flex items-center justify-center bg-gray-50 rounded border border-gray-100">
+            <div className="w-56 h-56 flex items-center justify-center bg-gray-50 rounded-2xl border border-gray-100">
               <svg className="h-8 w-8 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -176,13 +169,14 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
             </div>
           )}
 
-          <p className="text-sm text-gray-500 text-center">
-            Scan this QR code to open the shared text.
-          </p>
-
-          <code className="text-xs text-gray-600 bg-gray-50 rounded-md px-3 py-1.5 max-w-full truncate block border border-gray-200" title={url}>
-            {url}
-          </code>
+          <div className="flex flex-col items-center gap-2 w-full">
+            <p className="text-[13px] font-medium text-gray-500">
+              Scan to open the shared text
+            </p>
+            <code className="text-xs text-gray-600 bg-gray-50 rounded-md px-3 py-2 max-w-full truncate block border border-gray-200" title={url}>
+              {url}
+            </code>
+          </div>
         </div>
 
         {/* Actions */}
