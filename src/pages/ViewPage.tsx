@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+﻿import { useParams } from 'react-router-dom';
 import { useFetchPaste } from '../hooks/useFetchPaste';
 import { PasteViewer } from '../components/PasteViewer';
 import { ErrorState } from '../components/ErrorState';
@@ -35,13 +35,13 @@ function ViewPageContent({ id }: { id: string }) {
 
   // Update page title
   if (state.status === 'success') {
-    document.title = `Shared Text — ${APP_CONFIG.name}`;
+    document.title = `Shared Text - ${APP_CONFIG.name}`;
   } else if (state.status === 'expired') {
-    document.title = `Expired — ${APP_CONFIG.name}`;
+    document.title = `Expired - ${APP_CONFIG.name}`;
   } else if (state.status === 'not-found') {
-    document.title = `Not Found — ${APP_CONFIG.name}`;
+    document.title = `Not Found - ${APP_CONFIG.name}`;
   } else if (state.status === 'password-required') {
-    document.title = `Password Required — ${APP_CONFIG.name}`;
+    document.title = `Password Required - ${APP_CONFIG.name}`;
   }
 
   if (state.status === 'loading') {
@@ -109,3 +109,4 @@ function ViewPageContent({ id }: { id: string }) {
     />
   );
 }
+

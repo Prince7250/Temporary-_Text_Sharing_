@@ -61,13 +61,13 @@ export function HomePage() {
         isProtected: password.length > 0,
         viewLimit
       });
-      navigate(`/${data.id}`, { replace: true });
+      navigate(`/${data.id}`);
     }
   }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, viewLimit, create, navigate]);
 
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
-    navigate('/');
+    navigate(-1);
   }, [navigate]);
 
   const handleContentChange = useCallback((value: string) => {

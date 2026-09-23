@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { APP_CONFIG } from '../config/app';
 
 export function Header() {
@@ -17,7 +17,7 @@ export function Header() {
             </span>
           </div>
           <span className="text-slate-500 font-medium text-[18px] hidden sm:flex items-center gap-2">
-            <span className="text-gray-300">—</span>
+            <span className="text-gray-300">-</span>
             share text privately, in seconds
           </span>
         </Link>

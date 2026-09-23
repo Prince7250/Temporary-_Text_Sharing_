@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+﻿import { useState, useEffect, useRef, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { useClipboard } from '../hooks/useClipboard';
 
@@ -14,14 +14,73 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Generate QR code as data URL
+  // Generate QR code with centered logo as data URL
   useEffect(() => {
-    QRCode.toDataURL(url, {
-      width: 280,
-      margin: 2,
-      color: { dark: '#000000', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
-    }).then(setDataUrl).catch(console.error);
+    let isMounted = true;
+
+    const generateCompositeQr = async () => {
+      try {
+        const canvas = document.createElement('canvas');
+        await QRCode.toCanvas(canvas, url, {
+          width: 280,
+          margin: 2,
+          color: { dark: '#000000', light: '#ffffff' },
+          errorCorrectionLevel: 'H',
+        });
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // Load the official Txtli logo
+        const img = new Image();
+        img.src = '/logo.png';
+        
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+
+        if (!isMounted) return;
+
+        const size = 280;
+        const bgSize = 64; // ~23% of QR width, very safe for H-level error correction
+        const logoSize = 44; // smaller than background for quiet zone
+
+        const bgX = (size - bgSize) / 2;
+        const bgY = (size - bgSize) / 2;
+        const logoX = (size - logoSize) / 2;
+        const logoY = (size - logoSize) / 2;
+        
+        // Draw white rounded background
+        ctx.fillStyle = '#ffffff';
+        const radius = 8;
+        ctx.beginPath();
+        ctx.moveTo(bgX + radius, bgY);
+        ctx.lineTo(bgX + bgSize - radius, bgY);
+        ctx.quadraticCurveTo(bgX + bgSize, bgY, bgX + bgSize, bgY + radius);
+        ctx.lineTo(bgX + bgSize, bgY + bgSize - radius);
+        ctx.quadraticCurveTo(bgX + bgSize, bgY + bgSize, bgX + bgSize - radius, bgY + bgSize);
+        ctx.lineTo(bgX + radius, bgY + bgSize);
+        ctx.quadraticCurveTo(bgX, bgY + bgSize, bgX, bgY + bgSize - radius);
+        ctx.lineTo(bgX, bgY + radius);
+        ctx.quadraticCurveTo(bgX, bgY, bgX + radius, bgY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Draw the logo centered on the background
+        ctx.drawImage(img, logoX, logoY, logoSize, logoSize);
+
+        setDataUrl(canvas.toDataURL('image/png'));
+      } catch (err) {
+        console.error('QR generation failed:', err);
+      }
+    };
+
+    generateCompositeQr();
+
+    return () => {
+      isMounted = false;
+    };
   }, [url]);
 
   // Focus trap and escape key
@@ -106,10 +165,10 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
             <img
               src={dataUrl}
               alt={`QR code linking to ${url}`}
-              className="w-56 h-56 rounded-lg border border-gray-100"
+              className="w-56 h-56 rounded border border-gray-100"
             />
           ) : (
-            <div className="w-56 h-56 flex items-center justify-center bg-gray-50 rounded-lg border border-gray-100">
+            <div className="w-56 h-56 flex items-center justify-center bg-gray-50 rounded border border-gray-100">
               <svg className="h-8 w-8 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
