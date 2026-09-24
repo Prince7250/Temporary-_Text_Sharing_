@@ -80,7 +80,6 @@ export async function getPaste(
     };
   }
 
-  // If there is a view limit, it must be > 0 (checked next).
   if (row.views_remaining <= 0) {
     return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }

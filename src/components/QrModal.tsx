@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { useClipboard } from '../hooks/useClipboard';
 
@@ -34,7 +34,6 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Load the official Txtli logo
         const img = new Image();
         img.src = '/logo.png';
         
@@ -51,13 +50,11 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
         // 16% width for the logo (centered inside the background)
         const logoSize = size * 0.16; 
 
-        // Draw clean white circular background
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(center, center, bgRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Draw logo centered
         const logoPos = center - (logoSize / 2);
         ctx.drawImage(img, logoPos, logoPos, logoSize, logoSize);
 
@@ -134,7 +131,6 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
         ref={dialogRef}
         className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden"
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h2 className="text-lg font-semibold text-gray-900">QR Code</h2>
           <button
@@ -150,7 +146,6 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
           </button>
         </div>
 
-        {/* Content */}
         <div className="px-5 py-6 flex flex-col items-center gap-5">
           {dataUrl ? (
             <div className="bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
@@ -179,7 +174,6 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
           </div>
         </div>
 
-        {/* Actions */}
         <div className="px-5 py-4 border-t border-gray-100 flex flex-col sm:flex-row gap-2">
           <button
             type="button"

@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
@@ -98,7 +98,6 @@ export function HomePage() {
 
   return (
     <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
-      {/* Editor Area */}
       <div>
         <TextEditor 
           value={content} 
@@ -120,10 +119,8 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* Controls toolbar */}
       {!isCreated && (
         <div className="mt-[20px]">
-          {/* Options row */}
           <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
             <div className="flex items-center h-[38px]">
               <ExpirationSelector
@@ -148,7 +145,6 @@ export function HomePage() {
             </div>
           </div>
           
-          {/* Create Link + Terms */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 mt-[22px]">
             <CreateButton
               onClick={handleCreate}
@@ -167,7 +163,6 @@ export function HomePage() {
         </div>
       )}
 
-      {/* Error */}
       {(error || isOverLimit || editorError) && (
         <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 mt-[20px]" role="alert">
           <p className="text-sm text-red-700">
@@ -176,7 +171,6 @@ export function HomePage() {
         </div>
       )}
 
-      {/* Result Section */}
       {result && (
         <div className="mt-[20px]">
           <ResultCard

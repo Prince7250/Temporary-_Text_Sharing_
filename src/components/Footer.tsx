@@ -8,7 +8,6 @@ export function Footer() {
     <footer className="fixed bottom-0 left-0 right-0 z-50 w-full border-t border-slate-200 bg-white">
       <div className="mx-auto flex flex-row overflow-x-auto w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px] py-3 gap-6 items-center hide-scrollbar">
         
-        {/* Left: Branding */}
         <div className="flex flex-col shrink-0">
           <span className="font-bold text-slate-800 text-[14px] leading-tight whitespace-nowrap">{APP_CONFIG.name}</span>
           <span className="text-slate-500 text-[11px] leading-tight mt-0.5 whitespace-nowrap">
@@ -16,14 +15,12 @@ export function Footer() {
           </span>
         </div>
 
-        {/* Center: Navigation */}
         <div className="flex items-center gap-x-5 text-[12px] text-slate-500 md:ml-auto md:mr-2 shrink-0">
           <Link to="/faq" className="hover:text-blue-600 transition-colors whitespace-nowrap">FAQ</Link>
           <Link to="/terms" className="hover:text-blue-600 transition-colors whitespace-nowrap">Terms of Service</Link>
           <Link to="/privacy" className="hover:text-blue-600 transition-colors whitespace-nowrap">Privacy Policy</Link>
         </div>
 
-        {/* Right: Chrome Extension CTA */}
         <div className="flex items-center gap-3 border-l border-slate-200 pl-5 shrink-0">
           <div className="relative flex shrink-0 items-center justify-center w-10 h-10 rounded-[10px] bg-slate-50 border border-slate-100">
             <img src="/logo.png" alt="Txtli" className="w-[22px] h-[22px] object-contain" />

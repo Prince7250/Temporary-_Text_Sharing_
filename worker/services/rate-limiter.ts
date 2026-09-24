@@ -10,7 +10,7 @@
  * - Action: Block with 429 response
  *
  * Rule 2 (Unlock/Brute-force protection):
- * - Rule: Match POST /api/pastes/*/unlock
+ * - Rule: Match POST /api/pastes/:id/unlock
  * - Rate: 5 requests per 10 seconds per IP
  * - Action: Block for 10 seconds with 429 response
  *

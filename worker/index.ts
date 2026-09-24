@@ -8,7 +8,6 @@ export default {
     const url = new URL(request.url);
     const { pathname } = url;
 
-    // Handle API routes
     if (pathname.startsWith('/api/')) {
       // Handle CORS preflight for API routes (same-origin, but just in case)
       if (request.method === 'OPTIONS') {

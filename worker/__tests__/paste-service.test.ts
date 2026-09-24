@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createPaste, getPaste, unlockPaste, cleanupExpired } from '../services/paste-service';
 
-// Mock D1 database
 function createMockDB() {
   const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; max_views: number | null; views_remaining: number | null; }>();
 

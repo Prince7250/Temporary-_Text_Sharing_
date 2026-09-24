@@ -2,12 +2,10 @@ export const PBKDF2_ITERATIONS = 100000;
 export const SALT_BYTES = 16;
 export const HASH_BYTES = 32;
 
-// Utility to convert ArrayBuffer to Hex string
 function bufToHex(buffer: ArrayBuffer): string {
   return Array.prototype.map.call(new Uint8Array(buffer), (x: number) => ('00' + x.toString(16)).slice(-2)).join('');
 }
 
-// Utility to convert Hex string to Uint8Array
 function hexToBuf(hex: string): Uint8Array {
   const bytes = new Uint8Array(Math.ceil(hex.length / 2));
   for (let i = 0; i < bytes.length; i++) {

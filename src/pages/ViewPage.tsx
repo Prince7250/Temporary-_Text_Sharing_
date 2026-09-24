@@ -1,4 +1,4 @@
-﻿import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useFetchPaste } from '../hooks/useFetchPaste';
 import { PasteViewer } from '../components/PasteViewer';
 import { ErrorState } from '../components/ErrorState';
@@ -33,7 +33,6 @@ export function ViewPage() {
 function ViewPageContent({ id }: { id: string }) {
   const { state, unlock } = useFetchPaste(id);
 
-  // Update page title
   if (state.status === 'success') {
     document.title = `Shared Text - ${APP_CONFIG.name}`;
   } else if (state.status === 'expired') {

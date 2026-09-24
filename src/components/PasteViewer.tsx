@@ -13,7 +13,6 @@ export function PasteViewer({ content, createdAt, expiresAt }: PasteViewerProps)
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-5">
-      {/* Meta bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="text-sm text-gray-500 space-y-0.5">
           <p>Created {formatDateTime(createdAt)}</p>
