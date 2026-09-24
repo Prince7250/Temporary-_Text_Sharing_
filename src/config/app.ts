@@ -2,7 +2,7 @@ export const APP_CONFIG = {
   name: 'Txtli',
   tagline: 'Simple Temporary Text Sharing',
   description: 'Share text instantly with a simple temporary link. No signup required.',
-  maxContentSize: 1_000_000, // 1 MB
+  maxContentSize: 1048576, // 1 MB = 1,048,576 bytes
   shortIdLength: 8,
 } as const;
 

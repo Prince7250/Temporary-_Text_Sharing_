@@ -4,9 +4,15 @@
  * PRODUCTION NOTE: In production, rate limiting should be configured using
  * Cloudflare's native Rate Limiting rules in the dashboard or via API:
  *
+ * Rule 1 (Creation):
  * - Rule: Match POST /api/pastes
  * - Rate: 20 requests per minute per IP
  * - Action: Block with 429 response
+ *
+ * Rule 2 (Unlock/Brute-force protection):
+ * - Rule: Match POST /api/pastes/*/unlock
+ * - Rate: 5 requests per 10 seconds per IP
+ * - Action: Block for 10 seconds with 429 response
  *
  * This in-memory limiter is only for local development with `wrangler dev`.
  * It does NOT work reliably in production because Workers are stateless

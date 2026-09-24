@@ -20,12 +20,12 @@ describe('validateContent', () => {
   });
 
   it('rejects oversized content', () => {
-    const oversized = 'a'.repeat(1_000_001);
+    const oversized = 'a'.repeat(1048577);
     expect(validateContent(oversized).valid).toBe(false);
   });
 
   it('accepts content at the size limit', () => {
-    const atLimit = 'a'.repeat(1_000_000);
+    const atLimit = 'a'.repeat(1048576);
     expect(validateContent(atLimit).valid).toBe(true);
   });
 

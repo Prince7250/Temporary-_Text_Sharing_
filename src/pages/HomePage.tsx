@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+﻿import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { ViewLimitSelector } from '../components/ViewLimitSelector';
@@ -11,43 +11,65 @@ import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from '../config/ap
 import type { ExpirationValue, ViewLimitValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
 import { creatorStore } from '../lib/creatorStore';
+import { useByteSize } from '../hooks/useByteSize';
 
 const QrModal = lazy(() => import('../components/QrModal').then(m => ({ default: m.QrModal })));
 
 export function HomePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const navType = useNavigationType();
 
   const isCreatorRoute = location.pathname !== '/';
-  const activeState = isCreatorRoute ? creatorStore.get() : null;
+  const shouldRestoreDraft = location.pathname === '/' && navType === 'POP';
+  const activeState = (isCreatorRoute || shouldRestoreDraft) ? creatorStore.get() : null;
 
   const [content, setContent] = useState(activeState?.content || '');
   const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
   const [viewLimit, setViewLimit] = useState<ViewLimitValue>(activeState?.viewLimit !== undefined ? activeState.viewLimit : DEFAULT_VIEW_LIMIT);
   const [password, setPassword] = useState('');
   const [showQr, setShowQr] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
   
   const { create, loading, error, reset } = useCreatePaste();
 
+  const result = (isCreatorRoute && activeState && activeState.id) ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
+  const isCreated = !!result;
+
+  // Sync draft to store so it survives navigations to other pages (like /faq)
+  useEffect(() => {
+    if (!isCreated && location.pathname === '/') {
+      creatorStore.set({
+        id: '', // Empty ID signifies a draft
+        content,
+        expiration,
+        expiresAt: null,
+        isProtected: password.length > 0,
+        viewLimit
+      });
+    }
+  }, [content, expiration, password, viewLimit, isCreated, location.pathname]);
+
+  // Handle clearing state when navigating to home via PUSH (e.g. clicking logo)
   useEffect(() => {
     if (location.pathname === '/') {
-      creatorStore.set(null);
-      setContent('');
-      setExpiration(DEFAULT_EXPIRATION);
-      setViewLimit(DEFAULT_VIEW_LIMIT);
-      setPassword('');
-      setShowQr(false);
-      reset();
+      if (navType !== 'POP') {
+        creatorStore.set(null);
+        setContent('');
+        setExpiration(DEFAULT_EXPIRATION);
+        setViewLimit(DEFAULT_VIEW_LIMIT);
+        setPassword('');
+        setShowQr(false);
+        setEditorError(null);
+        reset();
+      }
     }
-  }, [location.pathname, reset]);
+  }, [location.pathname, navType, reset]);
 
-  const byteSize = new TextEncoder().encode(content).length;
+  const byteSize = useByteSize(content);
   const isEmpty = content.trim().length === 0;
-  const isOverLimit = byteSize > APP_CONFIG.maxContentSize;
+  const isOverLimit = content.length > APP_CONFIG.maxContentSize || byteSize > APP_CONFIG.maxContentSize;
   const isPasswordInvalid = password.length > 0 && password.length < 8;
-
-  const result = activeState ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
-  const isCreated = !!result;
 
   const handleCreate = useCallback(async () => {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
@@ -78,7 +100,13 @@ export function HomePage() {
     <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
       {/* Editor Area */}
       <div>
-        <TextEditor value={content} onChange={handleContentChange} disabled={loading || isCreated} onSubmit={handleCreate} />
+        <TextEditor 
+          value={content} 
+          onChange={handleContentChange} 
+          disabled={loading || isCreated} 
+          onSubmit={handleCreate} 
+          onError={setEditorError}
+        />
         
         <div
           id="editor-info"
@@ -140,9 +168,11 @@ export function HomePage() {
       )}
 
       {/* Error */}
-      {error && (
+      {(error || isOverLimit || editorError) && (
         <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 mt-[20px]" role="alert">
-          <p className="text-sm text-red-700">{error}</p>
+          <p className="text-sm text-red-700">
+            {editorError || (isOverLimit ? "Text is too large. Maximum size is 1 MB." : error)}
+          </p>
         </div>
       )}
 

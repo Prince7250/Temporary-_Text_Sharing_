@@ -8,6 +8,7 @@ import { useCreatePaste } from "../../src/hooks/useCreatePaste";
 import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from "../../src/config/app";
 import type { ExpirationValue, ViewLimitValue } from "../../src/config/app";
 import { formatCharacterCount, formatByteSize } from "../../src/lib/format";
+import { useByteSize } from "../../src/hooks/useByteSize";
 
 const APP_URL = import.meta.env.VITE_EXTENSION_API_BASE_URL || "https://temporary--text-sharing.princeagrawal7250.workers.dev";
 
@@ -17,6 +18,7 @@ export function Popup() {
   const [viewLimit, setViewLimit] = useState<ViewLimitValue>(DEFAULT_VIEW_LIMIT);
   const [password, setPassword] = useState("");
   const [copied, setCopied] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
 
   const { create, loading, error, result, reset } = useCreatePaste();
 
@@ -30,8 +32,13 @@ export function Popup() {
     // Load any pending text from context menu
     chrome.storage.session.get(["pendingPasteText"]).then((res) => {
       if (res.pendingPasteText) {
-        setContent(res.pendingPasteText);
+        const text = res.pendingPasteText;
         chrome.storage.session.remove("pendingPasteText");
+        if (text.length > APP_CONFIG.maxContentSize || new TextEncoder().encode(text).length > APP_CONFIG.maxContentSize) {
+          alert("Text is too large. Maximum size is 1 MB.");
+        } else {
+          setContent(text);
+        }
       }
     });
   }, []);
@@ -46,9 +53,9 @@ export function Popup() {
     chrome.storage.local.set({ viewLimit: val });
   };
 
-  const byteSize = new TextEncoder().encode(content).length;
+  const byteSize = useByteSize(content);
   const isEmpty = content.trim().length === 0;
-  const isOverLimit = byteSize > APP_CONFIG.maxContentSize;
+  const isOverLimit = content.length > APP_CONFIG.maxContentSize || byteSize > APP_CONFIG.maxContentSize;
   const isPasswordInvalid = password.length > 0 && password.length < 8;
 
   const handleCreate = useCallback(async () => {
@@ -74,6 +81,7 @@ export function Popup() {
   const handleReset = () => {
     setContent("");
     setPassword("");
+    setEditorError(null);
     reset();
   };
 
@@ -127,7 +135,7 @@ export function Popup() {
 
       <div className="flex-1 flex flex-col min-h-0">
         <div className="flex-1 min-h-[200px]">
-          <TextEditor value={content} onChange={setContent} disabled={loading} onSubmit={handleCreate} />
+          <TextEditor value={content} onChange={setContent} disabled={loading} onSubmit={handleCreate} onError={setEditorError} />
         </div>
         <div className="flex justify-between text-xs text-slate-400 mt-1 mb-4">
           <span>{formatCharacterCount(content.length)}</span>
@@ -146,7 +154,11 @@ export function Popup() {
           <PasswordSelector password={password} onChange={setPassword} disabled={loading} />
         </div>
 
-        {error && <div className="text-xs text-red-600 bg-red-50 border border-red-100 p-2 rounded mt-3">{error}</div>}
+        {(error || isOverLimit || editorError) && (
+          <div className="text-xs text-red-600 bg-red-50 border border-red-100 p-2 rounded mt-3">
+            {editorError || (isOverLimit ? "Text is too large. Maximum size is 1 MB." : error)}
+          </div>
+        )}
 
         <div className="mt-4 pb-2">
           <CreateButton onClick={handleCreate} disabled={isEmpty || isOverLimit || isPasswordInvalid} loading={loading} />

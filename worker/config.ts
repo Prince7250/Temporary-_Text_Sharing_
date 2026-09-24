@@ -10,7 +10,7 @@ export const VALID_EXPIRATIONS: Record<string, number | null> = {
   'never': null,
 };
 
-export const MAX_CONTENT_SIZE = 1_000_000; // 1 MB in bytes
+export const MAX_CONTENT_SIZE = 1048576; // 1 MB = 1048576 bytes
 export const SHORT_ID_LENGTH = 8;
 export const MAX_ID_RETRIES = 5;
 export const ID_PATTERN = /^[a-zA-Z0-9]{8,12}$/;
