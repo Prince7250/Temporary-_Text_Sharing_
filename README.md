@@ -1,224 +1,479 @@
-<div align="center">
+# 📝 Txtli
 
-# ⚡ Txtli
+### Anonymous. Temporary. Fast.
 
-**The fastest way to drop text and share a link.**
+**Txtli** is a lightweight, privacy-focused text-sharing service for creating temporary text links without creating an account.
 
-Anonymous. Ephemeral. Edge-powered.
+Paste your text → choose an expiration → create a link → share it.
 
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge)](#-license)
+Built on **React + TypeScript + Cloudflare Workers + D1**, Txtli is designed to be fast, minimal, secure, and easy to deploy.
 
-[Live Demo](#) · [Report Bug](#) · [Request Feature](#)
+<p align="center">
 
-</div>
+[![Live](https://img.shields.io/badge/Live-Online-success?style=for-the-badge)](https://txtli.example.com)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge\&logo=react\&logoColor=white)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge\&logo=typescript\&logoColor=white)](https://www.typescriptlang.org/)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=for-the-badge\&logo=cloudflare\&logoColor=white)](https://workers.cloudflare.com/)
+[![D1](https://img.shields.io/badge/Database-D1-F38020?style=for-the-badge\&logo=cloudflare\&logoColor=white)](https://developers.cloudflare.com/d1/)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](#-license)
 
-<br>
+</p>
 
-## 📌 What is Txtli?
+<p align="center">
+  <strong>Share text without accounts, complicated setup, or unnecessary friction.</strong>
+</p>
 
-Txtli is a minimal, no-signup text-sharing service. Paste text, pick how long it lives, get a link. That's it — no accounts, no clutter, no tracking. Built on Cloudflare's edge network so it's fast wherever your reader is.
+---
 
+## ✨ Why Txtli?
+
+Most text-sharing tools are either permanent, require authentication, or provide far more functionality than necessary.
+
+Txtli focuses on one thing:
+
+> **Create a temporary text link and share it instantly.**
+
+No account.
+No profile.
+No complicated dashboard.
+
+Just text.
+
+---
+
+## 🚀 Features
+
+| Feature                    | Description                                                 |
+| -------------------------- | ----------------------------------------------------------- |
+| ⚡ **Instant Sharing**      | Paste text and create a shareable link in seconds           |
+| 🕐 **Expiration Control**  | Automatically expire content from minutes to 30 days        |
+| ♾️ **Never Expire**        | Optionally keep a paste without automatic expiration        |
+| 🔐 **Password Protection** | Protect sensitive pastes with a password                    |
+| 👤 **Anonymous**           | No account or signup required                               |
+| 🛡️ **XSS Safe**           | Content is handled and rendered as plain text               |
+| 📱 **Responsive UI**       | Works across desktop, tablet, and mobile                    |
+| 🌍 **Edge Powered**        | Runs on Cloudflare's global edge infrastructure             |
+| 🧹 **Automatic Cleanup**   | Expired pastes are periodically removed                     |
+| 🚦 **Rate Limiting**       | Protection against automated abuse and brute-force attempts |
+| 📦 **1 MB Paste Limit**    | Server-enforced content size protection                     |
+
+The core application is intentionally minimal while the backend provides production-oriented validation and security controls.
+
+---
+
+## 🎯 How It Works
+
+```text
+             ┌──────────────────────┐
+             │       Write Text     │
+             └──────────┬───────────┘
+                        │
+                        ▼
+             ┌──────────────────────┐
+             │  Choose Expiration   │
+             └──────────┬───────────┘
+                        │
+                        ▼
+             ┌──────────────────────┐
+             │     Create Paste     │
+             └──────────┬───────────┘
+                        │
+                        ▼
+             ┌──────────────────────┐
+             │   Shareable Link     │
+             └──────────┬───────────┘
+                        │
+                        ▼
+             ┌──────────────────────┐
+             │      Recipient       │
+             └──────────────────────┘
 ```
-Paste text  →  Pick expiration  →  Share link  →  Auto-deletes itself
+
+No account management is involved in the basic sharing flow.
+
+---
+
+## 🖥️ Architecture
+
+Txtli uses a single-origin architecture where the Cloudflare Worker handles both the frontend assets and API requests.
+
+```text
+                         ┌─────────────────┐
+                         │     Browser     │
+                         └────────┬────────┘
+                                  │
+                                  ▼
+                    ┌─────────────────────────┐
+                    │     Cloudflare Edge     │
+                    │      CDN / WAF / TLS    │
+                    └────────────┬────────────┘
+                                 │
+                    ┌────────────┴────────────┐
+                    │                         │
+                    ▼                         ▼
+             ┌──────────────┐          ┌──────────────┐
+             │ React SPA    │          │ API Routes   │
+             │ Static Assets│          │ /api/*       │
+             └──────────────┘          └──────┬───────┘
+                                              │
+                                              ▼
+                                      ┌──────────────┐
+                                      │ Cloudflare   │
+                                      │ Worker       │
+                                      └──────┬───────┘
+                                             │
+                                             ▼
+                                      ┌──────────────┐
+                                      │ Cloudflare D1│
+                                      │   SQLite     │
+                                      └──────────────┘
 ```
 
-<br>
+### Why this architecture?
 
-## ✨ Features
+* 🌍 Edge-based execution
+* ⚡ Low-latency API requests
+* 🔄 Stateless Worker architecture
+* 🗄️ Serverless SQLite database
+* 🔒 Same-origin API and frontend
+* 📈 Automatic Worker scaling
+* 🧩 Minimal infrastructure
 
-| | |
-|---|---|
-| ⚡ **Instant sharing** | Paste text, get a link in milliseconds |
-| ⏳ **Expiration control** | From 10 minutes to 30 days — or forever |
-| 👤 **Zero signup** | Fully anonymous, no accounts |
-| 🔒 **Password protection** | PBKDF2-hashed, server-enforced access control |
-| 🛡️ **XSS-safe** | Content always rendered as plain text |
-| 🌍 **Edge-deployed** | Runs on Cloudflare Workers, globally distributed |
-| 📱 **Responsive** | Looks right on desktop, tablet, and mobile |
-| 🧹 **Self-cleaning** | Expired pastes vanish automatically, hourly |
+The Worker serves the frontend and `/api/*` routes from the same origin, eliminating the need for frontend CORS configuration.
 
-<br>
+---
 
-## 🧱 Tech Stack
+## 🧰 Tech Stack
 
-<div align="center">
+### Frontend
 
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 19 · TypeScript · Tailwind CSS · Vite |
-| **Backend** | Cloudflare Workers |
-| **Database** | Cloudflare D1 (edge SQLite) |
-| **Deployment** | Cloudflare Pages / Workers |
+* **React 19**
+* **TypeScript**
+* **Vite**
+* **Tailwind CSS**
 
-</div>
+### Backend
 
-<br>
+* **Cloudflare Workers**
+* REST API
+* Server-side validation
+* Security middleware
 
-## 🏗️ Architecture
+### Database
 
+* **Cloudflare D1**
+* SQLite
+* Parameterized queries
+
+### Infrastructure
+
+* **Cloudflare Pages / Workers**
+* Cloudflare CDN
+* Cloudflare WAF
+* Cloudflare Rate Limiting
+* Scheduled Worker Cron
+
+The documented stack is React 19, TypeScript, Tailwind CSS, Vite, Cloudflare Workers, and Cloudflare D1.
+
+---
+
+## 📁 Project Structure
+
+```text
+txtli/
+│
+├── src/
+│   ├── components/        # Reusable UI components
+│   ├── pages/             # Application pages
+│   ├── hooks/             # Custom React hooks
+│   ├── lib/               # API clients & utilities
+│   ├── config/            # Frontend configuration
+│   ├── App.tsx            # Application router
+│   └── main.tsx           # Frontend entry point
+│
+├── worker/
+│   ├── routes/             # API route handlers
+│   ├── services/           # Business logic
+│   ├── utils/              # Validation & response helpers
+│   ├── config.ts           # Server configuration
+│   ├── types.ts            # Backend types
+│   └── index.ts            # Worker entry point
+│
+├── migrations/             # D1 database migrations
+├── public/                 # Static assets
+├── wrangler.toml           # Cloudflare configuration
+├── vite.config.ts          # Vite configuration
+└── package.json
 ```
-                     ┌─────────────────────┐
-   Browser  ──────▶  │   Cloudflare Edge    │
-                     └──────────┬───────────┘
-                                │
-                     ┌──────────▼───────────┐
-                     │   Cloudflare Worker   │
-                     │                       │
-                     │  /api/*  → REST + D1  │
-                     │  /*      → React SPA  │
-                     └───────────────────────┘
+
+---
+
+# 🔐 Security
+
+Security is treated as a backend responsibility—not just a frontend feature.
+
+### XSS Protection
+
+Pastes are stored and rendered as plain text.
+
+React's default escaping prevents HTML injection, and the application does not use `dangerouslySetInnerHTML`.
+
+### Server-Side Validation
+
+Content, expiration values, and paste IDs are validated before database operations are performed.
+
+### SQL Injection Protection
+
+D1 queries use parameterized bindings rather than dynamically constructed SQL.
+
+### Security Headers
+
+The application applies:
+
+* Content Security Policy
+* `X-Content-Type-Options`
+* HSTS
+* `X-Frame-Options`
+* Referrer Policy
+* Permissions Policy
+
+### Error Handling
+
+Internal database errors, stack traces, and implementation details are never returned to clients.
+
+### Content Limits
+
+Each paste is limited to a maximum of **1 MB**, enforced server-side.
+
+### Secure IDs
+
+Paste IDs use cryptographically random **8-character Base62 identifiers**.
+
+That's approximately:
+
+```text
+62⁸ ≈ 218 trillion possible combinations
 ```
 
-One origin, no CORS headaches — the Worker serves both API and frontend.
+These security measures are documented in the current implementation specification.
 
-<br>
+---
 
-## 🚀 Quick Start
+# 🔒 Password-Protected Pastes
 
-### Prerequisites
+Txtli can optionally protect a paste with a password.
 
-- Node.js 18+
-- npm 9+
-- Wrangler CLI *(installed as a dev dependency)*
+```text
+                    Create Paste
+                         │
+                         ▼
+                  Set Password?
+                    /       \
+                  No         Yes
+                  │           │
+                  ▼           ▼
+              Store Text   Hash Password
+                              │
+                              ▼
+                         Store Hash
+                              │
+                              ▼
+                        Create Link
+```
 
-### Setup
+### Password Security
+
+* PBKDF2
+* HMAC-SHA-256
+* 100,000 iterations
+* Unique 16-byte random salt
+* Password plaintext is never stored
+* Password is not placed in URLs
+* Password is not included in QR codes
+* Password hash/salt is not exposed through API responses
+* Server only returns protected content after successful verification
+
+The current implementation also recommends WAF protection for the unlock endpoint to reduce brute-force attempts.
+
+---
+
+# ⏳ Expiration
+
+Pastes can use the following expiration values:
+
+```text
+10 minutes
+1 hour
+6 hours
+12 hours
+1 day
+3 days
+7 days
+30 days
+Never
+```
+
+Expired records are cleaned automatically by a scheduled Worker cron job running hourly.
+
+---
+
+# 🧑‍💻 Local Development
+
+## Prerequisites
+
+```text
+Node.js 18+
+npm 9+
+Wrangler CLI
+```
+
+## Installation
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/your-username/txtli.git
+cd txtli
+
 npm install
+```
 
-# 2. Spin up local D1 + apply migrations
+## Initialize Local D1
+
+```bash
 npm run db:migrate:local
+```
 
-# 3. Start the Worker (backend + static assets) — terminal 1
+## Start Worker
+
+```bash
 npm run worker:dev
+```
 
-# 4. Start Vite (frontend with HMR) — terminal 2
+Worker:
+
+```text
+http://localhost:8787
+```
+
+## Start Frontend
+
+In another terminal:
+
+```bash
 npm run dev
 ```
 
-| Service | URL |
-|---|---|
-| Frontend (HMR) | `http://localhost:5173` |
-| Worker (full-stack) | `http://localhost:8787` |
+Frontend:
+
+```text
+http://localhost:5173
+```
+
+The documented development workflow uses separate Worker and Vite processes, with the frontend proxying `/api` requests to the Worker.
+
+---
+
+# 🧪 Testing
+
+Run the complete test suite:
 
 ```bash
-npm test              # run all tests
-npm run test:watch    # watch mode
+npm test
 ```
 
-<br>
+Watch mode:
 
-## 📂 Project Structure
-
-```
-├── src/                    # React frontend
-│   ├── components/         # UI components
-│   ├── pages/               # Page components
-│   ├── hooks/               # Custom React hooks
-│   ├── lib/                 # API client, utilities
-│   ├── config/               # App configuration
-│   ├── App.tsx                # Router setup
-│   └── main.tsx                # Entry point
-├── worker/                 # Cloudflare Worker backend
-│   ├── routes/              # API route handlers
-│   ├── services/             # Business logic
-│   ├── utils/                 # Validation, response helpers
-│   ├── config.ts               # Server config
-│   ├── types.ts                 # TypeScript types
-│   └── index.ts                  # Worker entry point
-├── migrations/             # D1 database migrations
-├── public/                 # Static assets
-├── wrangler.toml           # Cloudflare Workers config
-└── vite.config.ts          # Vite build config
+```bash
+npm run test:watch
 ```
 
-<br>
+---
 
-## ☁️ Production Deployment
+# ☁️ Production Deployment
 
-<details>
-<summary><strong>1. Create the D1 database</strong></summary>
+Txtli is designed for deployment on Cloudflare Workers with D1.
+
+## 1. Create D1 Database
 
 ```bash
 npx wrangler d1 create pastedrop-db
 ```
 
-Copy the returned database ID into `wrangler.toml`:
+Copy the generated database ID into `wrangler.toml`:
 
 ```toml
 [[d1_databases]]
 binding = "DB"
 database_name = "pastedrop-db"
-database_id = "your-actual-database-id"
+database_id = "YOUR_DATABASE_ID"
 ```
-</details>
 
-<details>
-<summary><strong>2. Apply migrations</strong></summary>
+## 2. Apply Production Migrations
 
 ```bash
 npm run db:migrate:prod
 ```
-</details>
 
-<details>
-<summary><strong>3. Build & deploy</strong></summary>
+## 3. Build & Deploy
 
 ```bash
 npm run deploy
 ```
 
-Builds the frontend with Vite and deploys the Worker + static assets to Cloudflare.
-</details>
+This builds the React application and deploys the Worker together with the static assets.
 
-<details>
-<summary><strong>4. Add a custom domain</strong></summary>
+## 4. Configure Custom Domain
 
-1. **Cloudflare Dashboard** → **Workers & Pages** → your worker
-2. **Settings** → **Triggers** → **Custom Domains**
-3. Add your domain — HTTPS is configured automatically
-</details>
+From Cloudflare:
 
-<details>
-<summary><strong>5. Configure rate limiting</strong></summary>
+```text
+Workers & Pages
+      ↓
+Your Worker
+      ↓
+Settings
+      ↓
+Triggers
+      ↓
+Custom Domains
+```
 
-Use Cloudflare's native WAF rate limiting rather than the dev-only in-memory limiter:
+Cloudflare automatically handles HTTPS for the custom domain.
 
-**Dashboard** → **Security** → **WAF** → **Rate limiting rules**
+---
 
-| Rule | Method | Path | Limit | Action |
-|---|---|---|---|---|
-| Paste creation | `POST` | `/api/pastes` | 10/min/IP | Block (429) |
-| Password unlock | `POST` | `/api/pastes/*/unlock` | 5/min/IP | Block (429) |
-</details>
+# 🚦 Production Rate Limiting
 
-<details>
-<summary><strong>6. Scheduled cleanup</strong></summary>
+For production traffic, use Cloudflare's native WAF Rate Limiting rather than relying on an in-memory Worker limiter.
 
-A cron trigger (`0 * * * *`, hourly) automatically deletes expired pastes — already configured in `wrangler.toml`.
-</details>
+### Recommended Rules
 
-<br>
+| Endpoint               | Method | Suggested Limit | Action |
+| ---------------------- | -----: | --------------: | ------ |
+| `/api/pastes`          |   POST |       10/min/IP | Block  |
+| `/api/pastes/*/unlock` |   POST |        5/min/IP | Block  |
 
-## 📡 API Reference
+These rules provide an additional defense layer against automated creation and password-guessing attempts.
 
-### Create a paste
+---
+
+# 🔌 API
+
+## Create Paste
 
 ```http
 POST /api/pastes
 Content-Type: application/json
+```
 
+```json
 {
   "content": "Hello world",
   "expiration": "1d"
 }
 ```
 
-**→ 201 Created**
+### Response
+
 ```json
 {
   "id": "a8Kx92mP",
@@ -226,15 +481,16 @@ Content-Type: application/json
 }
 ```
 
-**Expiration values:** `10m` `1h` `6h` `12h` `1d` `3d` `7d` `30d` `never`
+---
 
-### Fetch a paste
+## Get Paste
 
 ```http
 GET /api/pastes/:id
 ```
 
-**→ 200 OK**
+### Response
+
 ```json
 {
   "id": "a8Kx92mP",
@@ -244,156 +500,207 @@ GET /api/pastes/:id
 }
 ```
 
-### Error codes
+---
 
-| Status | Meaning |
-|:---:|---|
-| `400` | Invalid request |
-| `404` | Paste not found |
-| `410` | Paste expired |
-| `413` | Content too large |
-| `429` | Rate limited |
-| `500` | Internal server error |
+## API Error Codes
 
-<br>
+| Status | Meaning               |
+| -----: | --------------------- |
+|  `400` | Invalid request       |
+|  `404` | Paste not found       |
+|  `410` | Paste expired         |
+|  `413` | Content too large     |
+|  `429` | Rate limited          |
+|  `500` | Internal server error |
 
-## 🔐 Security
+The API contract and documented error states are based on the current README specification.
 
-- **XSS protection** — content is always stored and rendered as plain text; React auto-escaping means `dangerouslySetInnerHTML` is never used
-- **Input validation** — content, expiration, and ID are validated server-side before touching the database
-- **Parameterized queries** — every D1 query uses bound parameters, no SQL injection surface
-- **Security headers** — strict CSP, HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy on every response
-- **Rate limiting** — Cloudflare-native in production
-- **No data leakage** — error responses never expose stack traces or internals
-- **1 MB content cap** — enforced server-side
-- **Secure IDs** — cryptographically random 8-char Base62 IDs (~218 trillion possibilities)
+---
 
-### 🔑 Password-protected pastes
+# 📊 Production Architecture & Scaling
 
-| Guarantee | How |
-|---|---|
-| Hashing | PBKDF2-HMAC-SHA-256, 100,000 iterations, unique 16-byte salt |
-| No plaintext storage | Password never touches the DB, localStorage, or cookies |
-| No leakage | Never in the URL, QR code, or API response |
-| Server-enforced | Content withheld until `/unlock` validates the password |
-| Brute-force defense | Recommended WAF rule: 5 attempts/min/IP |
-
-<br>
-
-## 📈 Scale & Load Testing
-
-<details>
-<summary><strong>Architecture at scale</strong></summary>
-
+```text
+                    ┌──────────────────────┐
+                    │        Users         │
+                    └──────────┬───────────┘
+                               │
+                               ▼
+                  ┌─────────────────────────┐
+                  │     Cloudflare Edge     │
+                  │   CDN + WAF + DDoS      │
+                  └────────────┬────────────┘
+                               │
+                     ┌─────────┴─────────┐
+                     │                   │
+                     ▼                   ▼
+              Static Assets           API
+                     │                   │
+                     │                   ▼
+                     │          ┌───────────────┐
+                     │          │ Cloudflare    │
+                     │          │ Worker        │
+                     │          └───────┬───────┘
+                     │                  │
+                     │                  ▼
+                     │          ┌───────────────┐
+                     └─────────►│ D1 Database   │
+                                └───────────────┘
 ```
-User → Cloudflare Edge (CDN + WAF + DDoS)
-        ├── Static assets → cached at edge
-        └── /api/*        → Worker (stateless, auto-scaled) → D1
-```
 
-| Component | Scaling model | Notes |
-|---|---|---|
-| Static assets | Cloudflare CDN | Effectively unlimited |
-| Worker compute | Horizontal, auto-scaled | Isolates spawned on demand |
-| D1 reads | Edge read replicas | Low latency, high throughput |
-| D1 writes | Single primary region | **Primary bottleneck under heavy load** |
-| Password unlock | CPU-bound (PBKDF2) | ~15ms/attempt, WAF rate-limited |
+### Scaling Characteristics
 
-</details>
+| Component       | Scaling Model            |
+| --------------- | ------------------------ |
+| Static Assets   | Cloudflare CDN           |
+| Worker          | Horizontally auto-scaled |
+| D1 Reads        | Edge read replicas       |
+| D1 Writes       | Primary-region writes    |
+| Password Unlock | CPU-bound PBKDF2         |
 
-<details>
-<summary><strong>D1 capacity</strong></summary>
+The primary architectural bottleneck identified in the current design is D1 write throughput; PBKDF2 also adds CPU cost to password verification.
 
-- **Free tier:** 100K rows written/day · 5M rows read/day · 5 GB storage
-- **Workers Paid:** 25M rows written/month included, then $1/1M
-- Worst-case storage: 1 MB/paste × 100K pastes ≈ 100 GB (unrealistic — most pastes are small)
+---
 
-</details>
+# 📈 Load Testing
 
-<details>
-<summary><strong>Traffic spike model — 100K visitors</strong></summary>
+Before major launches or advertising campaigns, test against a **staging deployment**.
 
-Assumptions: 10% create pastes, 50% read pastes, ~1,000 concurrent peak.
-
-| Metric | Expected | D1 limit (Paid) |
-|---|---|---|
-| Creates/hour | 2,500–10,000 | ~35,000/hour |
-| Reads/hour | 12,500–50,000 | High (read replicas) |
-| Storage growth | 10–100 MB | 5–10+ GB |
-
-**Verdict:** the Workers Paid plan comfortably absorbs a 100K-visitor spike; static assets add zero Worker/D1 load.
-
-</details>
-
-<details>
-<summary><strong>Load testing plan</strong></summary>
+Example:
 
 ```bash
-# Phase 1 — baseline
+# Baseline
 hey -n 1000 -c 50 https://staging.example.com/
 
-# Phase 2 — CREATE stress
+# CREATE stress
 hey -n 5000 -c 100 -m POST \
   -H "Content-Type: application/json" \
   -d '{"content":"test","expiration":"10m"}' \
   https://staging.example.com/api/pastes
 
-# Phase 3 — GET stress
-hey -n 10000 -c 200 https://staging.example.com/api/pastes/{known-id}
+# GET stress
+hey -n 10000 -c 200 \
+  https://staging.example.com/api/pastes/{known-id}
 
-# Phase 4 — mixed load
+# Mixed workload
 k6 run --vus 500 --duration 5m load-test.js
 ```
 
-**Target metrics:**
+### Target Metrics
 
-| Metric | Target |
-|---|---|
-| P50 latency | < 200ms |
-| P95 latency | < 500ms |
-| P99 latency | < 1000ms |
-| 5xx error rate | < 1% |
-| Success rate | > 99% |
+| Metric       |     Target |
+| ------------ | ---------: |
+| P50 latency  |  `< 200ms` |
+| P95 latency  |  `< 500ms` |
+| P99 latency  | `< 1000ms` |
+| 5xx rate     |     `< 1%` |
+| Success rate |    `> 99%` |
 
-</details>
+These are project testing targets, not Cloudflare guarantees.
 
-<details>
-<summary><strong>When to scale up</strong></summary>
+---
 
-If load testing shows D1 write limits being hit, P95 create latency > 2s, or 5xx rates > 5%, consider (in order):
+# 📦 Configuration
 
-1. Move to D1 Workers Paid
-2. Shorten default expiration to speed up cleanup
-3. Add Cloudflare KV for read caching on non-protected pastes
-4. Migrate to Durable Objects for write partitioning
+Application configuration is intentionally centralized.
 
-</details>
+```text
+src/config/app.ts
+      │
+      ├── Application name
+      ├── Maximum paste size
+      └── Expiration options
 
-<br>
+worker/config.ts
+      │
+      ├── Server limits
+      └── ID configuration
 
-## 🗺️ Roadmap
+wrangler.toml
+      │
+      ├── D1 binding
+      ├── Worker configuration
+      └── Cron schedule
+```
 
-- [ ] Burn-after-reading (single view)
-- [ ] Maximum view count
-- [ ] Custom slugs
-- [ ] Markdown preview
-- [ ] Syntax highlighting
-- [ ] Raw text endpoint (`/raw/:id`)
-- [ ] Download as `.txt`
-- [ ] API keys for programmatic access
-- [ ] Paste deletion by creator
-- [ ] Abuse reporting
+---
 
-<br>
+# 🗺️ Roadmap
 
-## 📄 License
+### Sharing
 
-Released under the [MIT License](#).
+* [ ] Burn after reading
+* [ ] Maximum view count
+* [ ] Custom slugs
+* [ ] Creator-side paste deletion
 
-<br>
+### Developer Experience
+
+* [ ] Raw text endpoint
+* [ ] API keys
+* [ ] Programmatic API access
+* [ ] Download as `.txt`
+
+### Editor Experience
+
+* [ ] Markdown preview
+* [ ] Syntax highlighting
+
+### Safety
+
+* [ ] Abuse reporting
+* [ ] Additional abuse prevention controls
+
+The roadmap is based on the future improvements listed in the current project documentation.
+
+---
+
+# 🤝 Contributing
+
+Contributions are welcome.
+
+```bash
+# Fork the repository
+
+# Create your feature branch
+git checkout -b feature/my-feature
+
+# Make your changes
+git add .
+
+# Commit
+git commit -m "feat: add my feature"
+
+# Push
+git push origin feature/my-feature
+```
+
+Then open a Pull Request.
+
+### Before submitting
+
+* Keep changes focused
+* Follow the existing TypeScript conventions
+* Add tests for new behavior
+* Verify the production build
+* Avoid exposing sensitive information
+* Update documentation when behavior changes
+
+---
+
+# 📜 License
+
+This project is licensed under the **MIT License**.
+
+---
 
 <div align="center">
 
-**Built with ⚡ on Cloudflare's edge**
+### Built for simple, temporary text sharing.
+
+**Txtli** · Anonymous · Temporary · Fast
+
+<br/>
+
+⭐ **If you find Txtli useful, consider giving the repository a star.**
 
 </div>
