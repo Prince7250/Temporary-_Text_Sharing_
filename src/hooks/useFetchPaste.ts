@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchPaste as apiFetchPaste, unlockPaste as apiUnlockPaste, ApiError } from '../lib/api';
+import { trackEvent } from '../lib/analytics';
 
 interface PasteData {
   id: string;
@@ -28,6 +29,7 @@ export function useFetchPaste(id: string) {
         const paste = await apiFetchPaste(id);
         if (!cancelled) {
           setState({ status: 'success', paste });
+          trackEvent('paste_opened');
         }
       } catch (err) {
         if (cancelled) return;
@@ -58,6 +60,8 @@ export function useFetchPaste(id: string) {
     try {
       const paste = await apiUnlockPaste(id, password);
       setState({ status: 'success', paste });
+      trackEvent('password_unlock_success');
+      trackEvent('paste_opened');
       return { success: true };
     } catch (err) {
       if (err instanceof ApiError) {

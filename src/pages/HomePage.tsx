@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useSEO } from '../hooks/useSEO';
+import { trackEvent } from '../lib/analytics';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { ViewLimitSelector } from '../components/ViewLimitSelector';
@@ -82,6 +83,7 @@ export function HomePage() {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
     const data = await create(content, expiration, password, viewLimit);
     if (data) {
+      trackEvent('paste_created', { expiration, has_password: password.length > 0, has_view_limit: viewLimit !== null });
       creatorStore.set({
         id: data.id,
         content,

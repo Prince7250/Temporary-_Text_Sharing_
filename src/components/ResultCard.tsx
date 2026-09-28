@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { trackEvent } from '../lib/analytics';
 
 interface ResultCardProps {
   id: string;
@@ -15,6 +16,7 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
+      trackEvent('copy_link');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {

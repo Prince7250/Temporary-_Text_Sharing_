@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { useClipboard } from '../hooks/useClipboard';
+import { trackEvent } from '../lib/analytics';
 
 interface QrModalProps {
   url: string;
@@ -59,6 +60,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
         ctx.drawImage(img, logoPos, logoPos, logoSize, logoSize);
 
         setDataUrl(canvas.toDataURL('image/png', 1.0));
+        trackEvent('qr_generated');
       } catch (err) {
         console.error('QR generation failed:', err);
       }

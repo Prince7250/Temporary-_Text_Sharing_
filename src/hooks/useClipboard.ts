@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
+import { trackEvent } from '../lib/analytics';
 
 export function useClipboard(resetDelay = 2000) {
   const [copied, setCopied] = useState(false);
@@ -8,6 +9,7 @@ export function useClipboard(resetDelay = 2000) {
     async (text: string) => {
       try {
         await navigator.clipboard.writeText(text);
+        trackEvent('copy_link');
         setCopied(true);
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
         timeoutRef.current = setTimeout(() => setCopied(false), resetDelay);
@@ -21,6 +23,7 @@ export function useClipboard(resetDelay = 2000) {
         textarea.select();
         document.execCommand('copy');
         document.body.removeChild(textarea);
+        trackEvent('copy_link');
         setCopied(true);
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
         timeoutRef.current = setTimeout(() => setCopied(false), resetDelay);
