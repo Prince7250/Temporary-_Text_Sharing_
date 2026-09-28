@@ -5,6 +5,7 @@ import { resolve } from "path";
 export default defineConfig({
   plugins: [react()],
   envPrefix: ["VITE_"],
+  publicDir: false,
   build: {
     outDir: "dist-extension",
     emptyOutDir: true,

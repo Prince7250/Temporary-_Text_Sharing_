@@ -10,7 +10,7 @@ interface SEOProps {
 
 export function useSEO({ title, exactTitle, description, canonicalPath }: SEOProps) {
   useEffect(() => {
-    // Title
+    // Title  
     if (title) {
       document.title = exactTitle ? title : `${title} - ${APP_CONFIG.name}`;
     }

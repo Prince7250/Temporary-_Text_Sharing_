@@ -10,7 +10,7 @@ const baseUrl = baseUrlMatch ? baseUrlMatch[1].trim() : "https://temporary--text
 
 const manifestPath = path.join(__dirname, "extension/manifest.json");
 let manifest = fs.readFileSync(manifestPath, "utf-8");
-manifest = manifest.replace(/"https:\/\/[^"]+"\/\*/g, `"${baseUrl}/*"`);
+manifest = manifest.replace(/"https:\/\/[^"]+\/\*"/g, `"${baseUrl}/*"`);
 fs.writeFileSync(path.join(dest, "manifest.json"), manifest);
 
 const iconsSrc = path.join(__dirname, "extension/icons");

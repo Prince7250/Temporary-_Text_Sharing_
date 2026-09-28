@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Quickly share text privately using Txtli.",
   "permissions": ["contextMenus", "storage", "scripting", "activeTab"],
-  "host_permissions": ["https://temporary--text-sharing.princeagrawal7250.workers.dev/*"],
+  "host_permissions": ["https://txtli.in/*"],
   "background": {
     "service_worker": "assets/background.js",
     "type": "module"
