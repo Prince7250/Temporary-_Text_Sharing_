@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
+import { useSEO } from '../hooks/useSEO';
 import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { ViewLimitSelector } from '../components/ViewLimitSelector';
@@ -16,6 +17,12 @@ import { useByteSize } from '../hooks/useByteSize';
 const QrModal = lazy(() => import('../components/QrModal').then(m => ({ default: m.QrModal })));
 
 export function HomePage() {
+  useSEO({
+    title: 'Txtli — Share Text Privately, in Seconds',
+    exactTitle: true,
+    canonicalPath: '/'
+  });
+
   const navigate = useNavigate();
   const location = useLocation();
   const navType = useNavigationType();
@@ -98,6 +105,8 @@ export function HomePage() {
 
   return (
     <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
+      <h1 className="sr-only">Txtli — Temporary Text Sharing</h1>
+      
       <div>
         <TextEditor 
           value={content} 
@@ -192,6 +201,14 @@ export function HomePage() {
           />
         </Suspense>
       )}
+
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Txtli",
+        "url": "https://txtli.in/",
+        "description": "Share text instantly with a simple temporary link. No signup required."
+      }) }} />
     </div>
   );
 }

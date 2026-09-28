@@ -40,12 +40,31 @@ export default {
     if (response.ok && pathname.startsWith('/assets/')) {
       response = new Response(response.body, response);
       response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-    } else if (response.ok && (pathname === '/' || pathname === '/index.html' || pathname === '/favicon.png' || pathname === '/apple-touch-icon.png' || pathname === '/logo.png')) {
+    } else if (response.ok && (
+      pathname === '/' || 
+      pathname === '/index.html' || 
+      pathname === '/favicon.png' || 
+      pathname === '/apple-touch-icon.png' || 
+      pathname === '/logo.png' ||
+      pathname === '/robots.txt' ||
+      pathname === '/sitemap.xml' ||
+      pathname === '/og-image.png'
+    )) {
       response = new Response(response.body, response);
       response.headers.set('Cache-Control', 'public, max-age=3600');
+      
+      // Ensure specific content types for SEO files served directly from public/
+      if (pathname === '/robots.txt') response.headers.set('Content-Type', 'text/plain');
+      if (pathname === '/sitemap.xml') response.headers.set('Content-Type', 'application/xml');
     }
     
-    return addSecurityHeaders(response);
+    // SEO Whitelist Strategy
+    const INDEXABLE_PATHS = new Set(['/', '/faq', '/terms', '/privacy']);
+    const robotsTag = INDEXABLE_PATHS.has(pathname) 
+      ? 'index, follow' 
+      : 'noindex, nofollow, noarchive';
+
+    return addSecurityHeaders(response, robotsTag);
   },
 
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {

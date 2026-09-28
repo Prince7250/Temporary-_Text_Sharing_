@@ -1,6 +1,13 @@
 import { Link } from 'react-router-dom';
+import { useSEO } from '../hooks/useSEO';
 
 export function TermsPage() {
+  useSEO({
+    title: 'Terms of Service',
+    description: 'Terms of Service for Txtli.',
+    canonicalPath: '/terms'
+  });
+
   return (
     <div className="mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 max-w-[850px] md:max-w-[900px] w-full">
       <div className="mb-8">

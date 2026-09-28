@@ -5,14 +5,14 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-  'X-Robots-Tag': 'noindex, nofollow, noarchive',
 };
 
-export function addSecurityHeaders(response: Response): Response {
+export function addSecurityHeaders(response: Response, robotsTag: string = 'noindex, nofollow, noarchive'): Response {
   const newResponse = new Response(response.body, response);
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     newResponse.headers.set(key, value);
   }
+  newResponse.headers.set('X-Robots-Tag', robotsTag);
   return newResponse;
 }
 

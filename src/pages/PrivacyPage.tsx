@@ -1,6 +1,13 @@
 import { Link } from 'react-router-dom';
+import { useSEO } from '../hooks/useSEO';
 
 export function PrivacyPage() {
+  useSEO({
+    title: 'Privacy Policy',
+    description: 'Privacy Policy for Txtli temporary text sharing.',
+    canonicalPath: '/privacy'
+  });
+
   return (
     <div className="mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 max-w-[850px] md:max-w-[900px] w-full">
       <div className="mb-8">
@@ -40,7 +47,7 @@ export function PrivacyPage() {
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">4. How Data is Stored and Used</h2>
         <p className="mb-4">Paste data is stored securely on our backend infrastructure (powered by Cloudflare D1) exclusively to deliver the requested content to visitors who possess the correct link.</p>
-        <p className="mb-4">Your text is stored in plain text relative to our application server (it is not end-to-end encrypted). If you apply a password, we generate and store a cryptographic hash (PBKDF2) and random salt—we never store the plain text password.</p>
+        <p className="mb-4">Your text is stored in plain text relative to our application server (it is not end-to-end encrypted). If you apply a password, we generate and store a cryptographic hash (PBKDF2) and random saltï¿½we never store the plain text password.</p>
 
         <h2 className="text-xl font-semibold text-gray-900 mt-10 mb-4">5. Data Retention and Deletion</h2>
         <p className="mb-4">Txtli is strictly designed for temporary storage. Pastes become permanently inaccessible as soon as:</p>
