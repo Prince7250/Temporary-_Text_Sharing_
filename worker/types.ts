@@ -3,6 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
   LOAD_TEST_BYPASS_TOKEN?: string;
   HYPERDRIVE?: Hyperdrive;
+  APP_ENCRYPTION_KEY?: string;
 }
 
 export interface PasteRow {

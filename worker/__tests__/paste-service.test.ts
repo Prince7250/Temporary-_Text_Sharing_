@@ -79,7 +79,7 @@ describe('createPaste', () => {
 
   beforeEach(() => {
     db = createMockDB();
-    env = { DB: db } as unknown as import('../types').Env;
+    env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
   });
 
   it('creates a paste with expiration', async () => {
@@ -142,7 +142,7 @@ describe('getPaste', () => {
 
   beforeEach(() => {
     db = createMockDB();
-    env = { DB: db } as unknown as import('../types').Env;
+    env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
   });
 
   it('retrieves an existing paste', async () => {
@@ -224,7 +224,7 @@ describe('cleanupExpired', () => {
 
   beforeEach(() => {
     db = createMockDB();
-    env = { DB: db } as unknown as import('../types').Env;
+    env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
   });
 
   it('deletes expired pastes', async () => {
@@ -256,7 +256,7 @@ describe('password protection', () => {
 
   beforeEach(() => {
     db = createMockDB();
-    env = { DB: db } as unknown as import('../types').Env;
+    env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
   });
 
   it('creates protected paste and gets 401 without returning content', async () => {
@@ -322,7 +322,7 @@ describe('view limits and concurrency', () => {
 
   beforeEach(() => {
     db = createMockDB();
-    env = { DB: db } as unknown as import('../types').Env;
+    env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
   });
 
   it('burn after reading (limit=1) prevents second access', async () => {
@@ -545,3 +545,66 @@ describe('view limits and concurrency', () => {
   });
 });
 
+
+
+describe('Encryption Boundaries', () => {
+  let db;
+  let env;
+
+  beforeEach(() => {
+    db = createMockDB();
+    env = { 
+      DB: db, 
+      APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' 
+    } as unknown as import('../types').Env;
+  });
+
+  it('1 MiB plaintext creation and decryption succeeds', async () => {
+    const hugeContent = 'a'.repeat(1048576);
+    const paste = await createPaste(env, hugeContent, '1d', undefined, 1);
+    
+    // Check DB raw content
+    const rawRow = db._storage.get(paste.id);
+    expect(rawRow.content.startsWith('$v1$')).toBe(true);
+    expect(rawRow.content.length).toBeGreaterThan(1048576);
+
+    const retrieved = await getPaste(env, paste.id);
+    expect('paste' in retrieved).toBe(true);
+    expect(retrieved.paste.content).toBe(hugeContent);
+  });
+
+  it('Tampered ciphertext returns 500 server error', async () => {
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 5);
+    const rawRow = db._storage.get(paste.id);
+    
+    // Tamper with ciphertext by modifying the base64 string
+    const parts = rawRow.content.split('$');
+    parts[3] = parts[3].substring(0, parts[3].length - 4) + 'AAAA';
+    rawRow.content = parts.join('$');
+
+    const retrieved = await getPaste(env, paste.id);
+    expect('error' in retrieved).toBe(true);
+    expect(retrieved.status).toBe(500);
+    expect(retrieved.error).toContain('Failed to decrypt');
+  });
+
+  it('Legacy plaintext reads correctly and is not re-encrypted', async () => {
+    db._storage.set('legacy12', {
+      id: 'legacy12',
+      content: 'This is an old plaintext paste',
+      created_at: Math.floor(Date.now() / 1000),
+      expires_at: null,
+      password_hash: null,
+      password_salt: null,
+      max_views: null,
+      views_remaining: null
+    });
+
+    const retrieved = await getPaste(env, 'legacy12');
+    expect('paste' in retrieved).toBe(true);
+    expect(retrieved.paste.content).toBe('This is an old plaintext paste');
+    
+    const rawRowAfter = db._storage.get('legacy12');
+    expect(rawRowAfter.content.startsWith('$v1$')).toBe(false);
+  });
+});

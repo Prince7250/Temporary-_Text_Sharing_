@@ -1,8 +1,31 @@
 import { VALID_EXPIRATIONS, MAX_ID_RETRIES, CLEANUP_BATCH_SIZE } from '../config';
 import { generateId } from './id-generator';
 import type { Env, PasteRow, GetPasteResponse } from '../types';
-import { hashPassword, comparePassword } from '../utils/crypto';
+import { hashPassword, comparePassword, encryptContent, decryptContent } from '../utils/crypto';
 import { Client } from 'pg';
+
+async function tryDecrypt(content: string, env: Env): Promise<string> {
+  if (!content.startsWith('$v1$')) return content;
+  if (!env.APP_ENCRYPTION_KEY) throw new Error('Encryption key not configured for decryption');
+  return await decryptContent(content, env.APP_ENCRYPTION_KEY);
+}
+
+async function buildDecryptedResponse(row: PasteRow, env: Env): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
+  try {
+    const decrypted = await tryDecrypt(row.content, env);
+    return {
+      paste: {
+        id: row.id,
+        content: decrypted,
+        createdAt: new Date(Number(row.created_at) * 1000).toISOString(),
+        expiresAt: row.expires_at !== null ? new Date(Number(row.expires_at) * 1000).toISOString() : null,
+        viewsRemaining: row.views_remaining === 1 ? 0 : row.views_remaining,
+      }
+    };
+  } catch {
+    return { error: 'Failed to decrypt content. Data may be corrupted or key is missing.', status: 500 };
+  }
+}
 
 export async function createPaste(
   env: Env,
@@ -26,6 +49,12 @@ export async function createPaste(
     salt = hashed.salt;
   }
 
+  const shouldEncrypt = !!password || (viewLimit !== undefined && viewLimit !== null);
+  if (shouldEncrypt && !env.APP_ENCRYPTION_KEY) {
+    throw new Error('APP_ENCRYPTION_KEY is required but not configured.');
+  }
+  const finalContent = shouldEncrypt ? await encryptContent(content, env.APP_ENCRYPTION_KEY!) : content;
+
   // --- PostgreSQL Branch ---
   if (env.HYPERDRIVE) {
     const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
@@ -37,7 +66,7 @@ export async function createPaste(
           INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
           ON CONFLICT (id) DO NOTHING
-        `, [id, content, now, expiresAt, hash, salt, maxViews, viewsRemaining]);
+        `, [id, finalContent, now, expiresAt, hash, salt, maxViews, viewsRemaining]);
 
         if (result.rowCount && result.rowCount > 0) {
           return {
@@ -58,7 +87,7 @@ export async function createPaste(
     const id = generateId();
     const result = await env.DB
       .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, content, now, expiresAt, hash, salt, maxViews, viewsRemaining)
+      .bind(id, finalContent, now, expiresAt, hash, salt, maxViews, viewsRemaining)
       .run();
 
     if (result.meta?.changes && result.meta.changes > 0) {
@@ -98,15 +127,7 @@ export async function getPaste(
       if (row.password_hash !== null) return { error: 'PASSWORD_REQUIRED', status: 401 };
 
       if (row.views_remaining === null) {
-        return {
-          paste: {
-            id: row.id,
-            content: row.content,
-            createdAt: new Date(Number(row.created_at) * 1000).toISOString(),
-            expiresAt: row.expires_at !== null ? new Date(Number(row.expires_at) * 1000).toISOString() : null,
-            viewsRemaining: null,
-          },
-        };
+        return buildDecryptedResponse(row, env);
       }
 
       if (row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -134,16 +155,7 @@ export async function getPaste(
       }
 
       if (updateRes.rows && updateRes.rows.length > 0) {
-        const finalRow = updateRes.rows[0];
-        return {
-          paste: {
-            id: finalRow.id,
-            content: finalRow.content,
-            createdAt: new Date(Number(finalRow.created_at) * 1000).toISOString(),
-            expiresAt: finalRow.expires_at !== null ? new Date(Number(finalRow.expires_at) * 1000).toISOString() : null,
-            viewsRemaining: finalRow.views_remaining === 1 ? 0 : finalRow.views_remaining,
-          },
-        };
+        return buildDecryptedResponse(updateRes.rows[0], env);
       }
 
       return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -166,15 +178,7 @@ export async function getPaste(
   if (row.password_hash !== null) return { error: 'PASSWORD_REQUIRED', status: 401 };
 
   if (row.views_remaining === null) {
-    return {
-      paste: {
-        id: row.id,
-        content: row.content,
-        createdAt: new Date(row.created_at * 1000).toISOString(),
-        expiresAt: row.expires_at !== null ? new Date(row.expires_at * 1000).toISOString() : null,
-        viewsRemaining: null,
-      },
-    };
+    return buildDecryptedResponse(row, env);
   }
 
   if (row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -204,16 +208,7 @@ export async function getPaste(
   }
 
   if (results && results.length > 0) {
-    const finalRow = results[0];
-    return {
-      paste: {
-        id: finalRow.id,
-        content: finalRow.content,
-        createdAt: new Date(finalRow.created_at * 1000).toISOString(),
-        expiresAt: finalRow.expires_at !== null ? new Date(finalRow.expires_at * 1000).toISOString() : null,
-        viewsRemaining: finalRow.views_remaining === 1 ? 0 : finalRow.views_remaining,
-      },
-    };
+    return buildDecryptedResponse(results[0], env);
   }
 
   return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -273,16 +268,7 @@ export async function unlockPaste(
         return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
       }
       
-      const finalRow = updateRes.rows[0];
-      return {
-        paste: {
-          id: finalRow.id,
-          content: finalRow.content,
-          createdAt: new Date(Number(finalRow.created_at) * 1000).toISOString(),
-          expiresAt: finalRow.expires_at !== null ? new Date(Number(finalRow.expires_at) * 1000).toISOString() : null,
-          viewsRemaining: finalRow.views_remaining === 1 ? 0 : finalRow.views_remaining,
-        }
-      };
+      return buildDecryptedResponse(updateRes.rows[0], env);
     } finally {
       await client.end();
     }
@@ -332,16 +318,7 @@ export async function unlockPaste(
     return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }
   
-  const finalRow = results[0];
-  return {
-    paste: {
-      id: finalRow.id,
-      content: finalRow.content,
-      createdAt: new Date(finalRow.created_at * 1000).toISOString(),
-      expiresAt: finalRow.expires_at !== null ? new Date(finalRow.expires_at * 1000).toISOString() : null,
-      viewsRemaining: finalRow.views_remaining === 1 ? 0 : finalRow.views_remaining,
-    }
-  };
+  return buildDecryptedResponse(results[0], env);
 }
 
 export async function cleanupExpired(env: Env): Promise<number> {

@@ -7,6 +7,9 @@ function bufToHex(buffer: ArrayBuffer): string {
 }
 
 function hexToBuf(hex: string): Uint8Array {
+  if (typeof hex !== 'string' || !/^[0-9a-fA-F]*$/.test(hex)) {
+    throw new Error('Invalid hexadecimal string.');
+  }
   const bytes = new Uint8Array(Math.ceil(hex.length / 2));
   for (let i = 0; i < bytes.length; i++) {
     bytes[i] = parseInt(hex.substring(i * 2, i * 2 + 2), 16);
@@ -61,4 +64,88 @@ export async function comparePassword(password: string, hash: string, salt: stri
     result |= a[i] ^ b[i];
   }
   return result === 0;
+}
+
+// Convert Uint8Array to Base64 safely for large arrays without stack overflow
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+// Convert Base64 to Uint8Array
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary_string = atob(base64);
+  const len = binary_string.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary_string.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function getEncryptionKey(hexKey: string): Promise<CryptoKey> {
+  if (!hexKey || typeof hexKey !== 'string' || hexKey.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(hexKey)) {
+    throw new Error('APP_ENCRYPTION_KEY is misconfigured.');
+  }
+  
+  let keyBuffer: Uint8Array;
+  try {
+    keyBuffer = hexToBuf(hexKey);
+  } catch {
+    throw new Error('APP_ENCRYPTION_KEY is misconfigured.');
+  }
+
+  if (keyBuffer.length !== 32) {
+    throw new Error('APP_ENCRYPTION_KEY is misconfigured.');
+  }
+  
+  return await crypto.subtle.importKey(
+    'raw',
+    keyBuffer,
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptContent(content: string, hexKey: string): Promise<string> {
+  const key = await getEncryptionKey(hexKey);
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  
+  const encoder = new TextEncoder();
+  const data = encoder.encode(content);
+  
+  const ciphertextBuffer = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    data
+  );
+  
+  const ivBase64 = uint8ArrayToBase64(iv);
+  const ctBase64 = uint8ArrayToBase64(new Uint8Array(ciphertextBuffer));
+  
+  return `$v1$${ivBase64}$${ctBase64}`;
+}
+
+export async function decryptContent(payload: string, hexKey: string): Promise<string> {
+  const parts = payload.split('$');
+  if (parts.length !== 4 || parts[1] !== 'v1') throw new Error('Invalid encrypted payload format');
+  
+  const iv = base64ToUint8Array(parts[2]);
+  const ct = base64ToUint8Array(parts[3]);
+  const key = await getEncryptionKey(hexKey);
+  
+  const decryptedBuffer = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    ct
+  );
+  
+  const decoder = new TextDecoder();
+  return decoder.decode(decryptedBuffer);
 }
