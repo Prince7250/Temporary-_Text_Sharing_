@@ -26,9 +26,17 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
 
   // Dev-only rate limiting (production uses Cloudflare Rate Limiting rules)
   const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
-  const rateCheck = checkRateLimit(ip);
-  if (!rateCheck.allowed) {
-    return errorResponse('Too many requests. Please try again later.', 429);
+  
+  // SECURITY NOTE: This is a temporary bypass STRICTLY for staging load tests (Grafana Cloud k6).
+  // This must never be configured in production to prevent DDoS.
+  const bypassToken = request.headers.get('X-Bypass-Token');
+  const isLoadTestBypass = env.LOAD_TEST_BYPASS_TOKEN && bypassToken === env.LOAD_TEST_BYPASS_TOKEN;
+
+  if (!isLoadTestBypass) {
+    const rateCheck = checkRateLimit(ip);
+    if (!rateCheck.allowed) {
+      return errorResponse('Too many requests. Please try again later.', 429);
+    }
   }
 
   let body: CreatePasteRequest;
@@ -62,7 +70,7 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
   }
 
   try {
-    const result = await createPaste(env.DB, body.content, body.expiration, body.password, body.viewLimit);
+    const result = await createPaste(env, body.content, body.expiration, body.password, body.viewLimit);
     return jsonResponse(result, 201);
   } catch (error) {
     logSafeError('createPaste', error);
@@ -70,17 +78,56 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
   }
 }
 
-export async function handleGetPaste(id: string, env: Env): Promise<Response> {
+export async function handleGetPaste(id: string, request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!validateId(id)) {
-    return errorResponse('Paste not found.', 404);
+    const res = errorResponse('Paste not found.', 404); res.headers.set('X-Cache', 'BYPASS'); return res;
+  }
+
+  // Define a deterministic cache key using the full request URL
+  const cacheKey = new Request(request.url);
+  const cache = (caches as any).default;
+
+  try {
+    const cachedResponse = await cache.match(cacheKey);
+    if (cachedResponse) {
+      const response = new Response(cachedResponse.body, cachedResponse);
+      response.headers.set('X-Cache', 'HIT');
+      return response;
+    }
+  } catch (err) {
+    // Ignore cache lookup errors, fallback to DB
+    console.error('Cache match error:', err);
   }
 
   try {
-    const result = await getPaste(env.DB, id);
+    const result = await getPaste(env, id);
     if ('error' in result) {
-      return errorResponse(result.error, result.status);
+      const res = errorResponse(result.error, result.status);
+      res.headers.set('X-Cache', 'BYPASS');
+      return res;
     }
-    return jsonResponse(result.paste);
+
+    const res = jsonResponse(result.paste);
+
+    // Cache Eligibility: No password, no expiration, no view limit
+    // Note: getPaste returns 401 if a password exists, so if we reach here it has no password.
+    const isEligible = result.paste.expiresAt === null && result.paste.viewsRemaining === null;
+
+    if (isEligible) {
+      // These pastes are completely immutable and public
+      res.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      res.headers.set('X-Cache', 'MISS');
+      
+      const cacheResponse = res.clone();
+      ctx.waitUntil(cache.put(cacheKey, cacheResponse).catch((err: any) => {
+        console.error('Cache put error:', err);
+      }));
+    } else {
+      res.headers.set('X-Cache', 'BYPASS');
+      res.headers.set('Cache-Control', 'no-store, max-age=0');
+    }
+
+    return res;
   } catch (error) {
     logSafeError('getPaste', error);
     return errorResponse('An internal error occurred. Please try again.', 500);
@@ -110,7 +157,7 @@ export async function handleUnlockPaste(id: string, request: Request, env: Env):
   }
 
   try {
-    const result = await unlockPaste(env.DB, id, body.password);
+    const result = await unlockPaste(env, id, body.password);
     if ('error' in result) {
       return errorResponse(result.error, result.status);
     }

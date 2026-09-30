@@ -17,6 +17,10 @@ migrations_dir = "migrations"
 [triggers]
 crons = ["0 * * * *"]
 
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "ac894692bb3c41399e03410a91da7a17"
+
 [env.staging]
 name = "pastedrop-staging"
 
@@ -25,3 +29,7 @@ binding = "DB"
 database_name = "pastedrop-staging-db"
 database_id = "1c0c6ff3-b1b6-4865-990b-bf56bf0daac8"
 migrations_dir = "migrations"
+
+[[env.staging.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "ac894692bb3c41399e03410a91da7a17"

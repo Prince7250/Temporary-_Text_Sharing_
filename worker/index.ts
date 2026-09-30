@@ -4,7 +4,7 @@ import { cleanupExpired } from './services/paste-service';
 import type { Env } from './types';
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
 
@@ -25,7 +25,7 @@ export default {
 
       const pasteMatch = pathname.match(/^\/api\/pastes\/([^/]+)$/);
       if (pasteMatch && request.method === 'GET') {
-        return handleGetPaste(pasteMatch[1], env);
+        return handleGetPaste(pasteMatch[1], request, env, ctx);
       }
 
       return errorResponse('Not found.', 404);
@@ -69,7 +69,7 @@ export default {
 
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
     try {
-      const deleted = await cleanupExpired(env.DB);
+      const deleted = await cleanupExpired(env);
       console.log(`Cleanup: deleted ${deleted} expired paste(s).`);
     } catch (error) {
       console.error('Cleanup failed:', error);

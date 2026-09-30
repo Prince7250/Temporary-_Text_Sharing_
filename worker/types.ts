@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  LOAD_TEST_BYPASS_TOKEN?: string;
+  HYPERDRIVE?: Hyperdrive;
 }
 
 export interface PasteRow {

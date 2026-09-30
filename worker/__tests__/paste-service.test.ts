@@ -17,7 +17,7 @@ function createMockDB() {
             return null;
           },
           all: async <T>(): Promise<{ results: T[] }> => {
-            if (sql.includes('UPDATE pastes') && sql.includes('RETURNING')) {
+            if ((sql.includes('UPDATE pastes') || sql.includes('DELETE FROM pastes')) && sql.includes('RETURNING')) {
               const id = args[0] as string;
               const now = args[1] as number;
               const row = storage.get(id);
@@ -28,6 +28,9 @@ function createMockDB() {
               
               if (row.views_remaining !== null) {
                 row.views_remaining -= 1;
+              }
+              if (sql.includes('DELETE FROM pastes')) {
+                storage.delete(id);
               }
               return { results: [row as unknown as T] };
             }
@@ -41,6 +44,12 @@ function createMockDB() {
               }
               storage.set(id, { id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining });
               return { meta: { changes: 1 } };
+            }
+            if (sql.includes('DELETE FROM pastes WHERE id = ?')) {
+              const id = args[0] as string;
+              const has = storage.has(id);
+              storage.delete(id);
+              return { meta: { changes: has ? 1 : 0 } };
             }
             if (sql.includes('DELETE FROM pastes')) {
               const now = args[0] as number;
@@ -66,27 +75,29 @@ function createMockDB() {
 
 describe('createPaste', () => {
   let db: ReturnType<typeof createMockDB>;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
+    env = { DB: db } as unknown as import('../types').Env;
   });
 
   it('creates a paste with expiration', async () => {
-    const result = await createPaste(db, 'Hello world', '1d');
+    const result = await createPaste(env, 'Hello world', '1d');
     expect(result.id).toHaveLength(8);
     expect(result.expiresAt).not.toBeNull();
     expect(new Date(result.expiresAt!).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('creates a paste with never expiration', async () => {
-    const result = await createPaste(db, 'Hello world', 'never');
+    const result = await createPaste(env, 'Hello world', 'never');
     expect(result.id).toHaveLength(8);
     expect(result.expiresAt).toBeNull();
   });
 
   it('stores HTML content as plain text', async () => {
     const htmlContent = '<script>alert("XSS")</script>';
-    const result = await createPaste(db, htmlContent, '1h');
+    const result = await createPaste(env, htmlContent, '1h');
     expect(result.id).toHaveLength(8);
 
     // Verify the stored content is exactly the HTML string
@@ -119,7 +130,7 @@ describe('createPaste', () => {
       }))
     } as unknown as D1Database;
 
-    const result = await createPaste(collisionDB, 'Retry content', '1d');
+    const result = await createPaste({ DB: collisionDB } as any, 'Retry content', '1d');
     expect(result.id).toHaveLength(8);
     expect(insertCount).toBe(2);
   });
@@ -127,14 +138,16 @@ describe('createPaste', () => {
 
 describe('getPaste', () => {
   let db: ReturnType<typeof createMockDB>;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
+    env = { DB: db } as unknown as import('../types').Env;
   });
 
   it('retrieves an existing paste', async () => {
-    const created = await createPaste(db, 'Test content', '1d');
-    const result = await getPaste(db, created.id);
+    const created = await createPaste(env, 'Test content', '1d');
+    const result = await getPaste(env, created.id);
 
     expect('paste' in result).toBe(true);
     if ('paste' in result) {
@@ -144,7 +157,7 @@ describe('getPaste', () => {
   });
 
   it('returns 404 for missing paste', async () => {
-    const result = await getPaste(db, 'nonExist');
+    const result = await getPaste(env, 'nonExist');
     expect('error' in result).toBe(true);
     if ('error' in result) {
       expect(result.status).toBe(404);
@@ -165,7 +178,7 @@ describe('getPaste', () => {
       views_remaining: null,
     });
 
-    const result = await getPaste(db, 'expired1');
+    const result = await getPaste(env, 'expired1');
     expect('error' in result).toBe(true);
     if ('error' in result) {
       expect(result.status).toBe(410);
@@ -185,7 +198,7 @@ describe('getPaste', () => {
       views_remaining: null,
     });
 
-    const result = await getPaste(db, 'expired2');
+    const result = await getPaste(env, 'expired2');
     expect('error' in result).toBe(true);
     if ('paste' in result) {
       // This should never happen
@@ -194,8 +207,8 @@ describe('getPaste', () => {
   });
 
   it('returns content for never-expiring paste', async () => {
-    const result = await createPaste(db, 'Forever content', 'never');
-    const fetched = await getPaste(db, result.id);
+    const result = await createPaste(env, 'Forever content', 'never');
+    const fetched = await getPaste(env, result.id);
 
     expect('paste' in fetched).toBe(true);
     if ('paste' in fetched) {
@@ -207,9 +220,11 @@ describe('getPaste', () => {
 
 describe('cleanupExpired', () => {
   let db: ReturnType<typeof createMockDB>;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
+    env = { DB: db } as unknown as import('../types').Env;
   });
 
   it('deletes expired pastes', async () => {
@@ -219,7 +234,7 @@ describe('cleanupExpired', () => {
     db._storage.set('active', { id: 'active', content: 'active', created_at: now, expires_at: now + 3600, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
     db._storage.set('never', { id: 'never', content: 'never', created_at: now, expires_at: null, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
 
-    const deleted = await cleanupExpired(db);
+    const deleted = await cleanupExpired(env);
     expect(deleted).toBe(2);
     expect(db._storage.has('active')).toBe(true);
     expect(db._storage.has('never')).toBe(true);
@@ -229,7 +244,7 @@ describe('cleanupExpired', () => {
     const now = Math.floor(Date.now() / 1000);
     db._storage.set('future', { id: 'future', content: 'future', created_at: now, expires_at: now + 99999, password_hash: null, password_salt: null, max_views: null, views_remaining: null });
 
-    const deleted = await cleanupExpired(db);
+    const deleted = await cleanupExpired(env);
     expect(deleted).toBe(0);
     expect(db._storage.has('future')).toBe(true);
   });
@@ -237,16 +252,18 @@ describe('cleanupExpired', () => {
 
 describe('password protection', () => {
   let db: ReturnType<typeof createMockDB>;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
+    env = { DB: db } as unknown as import('../types').Env;
   });
 
   it('creates protected paste and gets 401 without returning content', async () => {
-    const result = await createPaste(db, 'Secret', '1d', 'password123');
+    const result = await createPaste(env, 'Secret', '1d', 'password123');
     
     // getPaste should return 401
-    const getRes = await getPaste(db, result.id);
+    const getRes = await getPaste(env, result.id);
     expect('error' in getRes).toBe(true);
     if ('error' in getRes) {
       expect(getRes.status).toBe(401);
@@ -255,9 +272,9 @@ describe('password protection', () => {
   });
 
   it('unlocks protected paste with correct password', async () => {
-    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
-    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, result.id, 'password123');
     expect('paste' in unlockRes).toBe(true);
     if ('paste' in unlockRes) {
       expect(unlockRes.paste.content).toBe('Secret Content');
@@ -265,9 +282,9 @@ describe('password protection', () => {
   });
 
   it('fails to unlock with incorrect password', async () => {
-    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
-    const unlockRes = await unlockPaste(db, result.id, 'wrongpassword');
+    const unlockRes = await unlockPaste(env, result.id, 'wrongpassword');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(401);
@@ -275,9 +292,9 @@ describe('password protection', () => {
   });
 
   it('fails to unlock if not password protected', async () => {
-    const result = await createPaste(db, 'Public Content', '1d');
+    const result = await createPaste(env, 'Public Content', '1d');
     
-    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, result.id, 'password123');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(400);
@@ -285,12 +302,12 @@ describe('password protection', () => {
   });
 
   it('fails to unlock if expired', async () => {
-    const result = await createPaste(db, 'Secret Content', '1d', 'password123');
+    const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
     const row = db._storage.get(result.id)!;
     db._storage.set(result.id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
     
-    const unlockRes = await unlockPaste(db, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, result.id, 'password123');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(410);
@@ -301,102 +318,104 @@ describe('password protection', () => {
 
 describe('view limits and concurrency', () => {
   let db: ReturnType<typeof createMockDB>;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
+    env = { DB: db } as unknown as import('../types').Env;
   });
 
   it('burn after reading (limit=1) prevents second access', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 1);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 1);
     
-    const first = await getPaste(db, paste.id);
+    const first = await getPaste(env, paste.id);
     expect('paste' in first).toBe(true);
 
-    const second = await getPaste(db, paste.id);
+    const second = await getPaste(env, paste.id);
     expect('error' in second).toBe(true);
     if ('error' in second) {
-      expect(second.status).toBe(410);
-      expect(second.error).toContain('reached its view limit');
+      expect(second.status).toBe(404);
+      expect(second.error).toContain('not found');
     }
   });
 
   it('allows exactly 5 views for limit=5', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 5);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 5);
     
     for (let i = 0; i < 5; i++) {
-      const res = await getPaste(db, paste.id);
+      const res = await getPaste(env, paste.id);
       expect('paste' in res).toBe(true);
     }
 
-    const failed = await getPaste(db, paste.id);
+    const failed = await getPaste(env, paste.id);
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
-      expect(failed.status).toBe(410);
+      expect(failed.status).toBe(404);
     }
   });
 
   it('allows exactly 10 views for limit=10', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 10);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 10);
     
     for (let i = 0; i < 10; i++) {
-      const res = await getPaste(db, paste.id);
+      const res = await getPaste(env, paste.id);
       expect('paste' in res).toBe(true);
     }
 
-    const failed = await getPaste(db, paste.id);
+    const failed = await getPaste(env, paste.id);
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
-      expect(failed.status).toBe(410);
+      expect(failed.status).toBe(404);
     }
   });
 
   it('allows exactly 25 views for limit=25', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 25);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 25);
     
     for (let i = 0; i < 25; i++) {
-      const res = await getPaste(db, paste.id);
+      const res = await getPaste(env, paste.id);
       expect('paste' in res).toBe(true);
     }
 
-    const failed = await getPaste(db, paste.id);
+    const failed = await getPaste(env, paste.id);
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
-      expect(failed.status).toBe(410);
+      expect(failed.status).toBe(404);
     }
   });
 
   it('allows exactly 50 views for limit=50', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 50);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 50);
     
     for (let i = 0; i < 50; i++) {
-      const res = await getPaste(db, paste.id);
+      const res = await getPaste(env, paste.id);
       expect('paste' in res).toBe(true);
     }
 
-    const failed = await getPaste(db, paste.id);
+    const failed = await getPaste(env, paste.id);
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
-      expect(failed.status).toBe(410);
+      expect(failed.status).toBe(404);
     }
   });
 
   it('allows exactly 100 views for limit=100', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', undefined, 100);
+    const paste = await createPaste(env, 'Secret', '1d', undefined, 100);
     
     for (let i = 0; i < 100; i++) {
-      const res = await getPaste(db, paste.id);
+      const res = await getPaste(env, paste.id);
       expect('paste' in res).toBe(true);
     }
 
-    const failed = await getPaste(db, paste.id);
+    const failed = await getPaste(env, paste.id);
     expect('error' in failed).toBe(true);
     if ('error' in failed) {
-      expect(failed.status).toBe(410);
+      expect(failed.status).toBe(404);
     }
   });
 
   it('creates unlimited paste with null view limit', async () => {
-    const paste = await createPaste(db, 'Public', '1h', undefined, null);
+    const paste = await createPaste(env, 'Public', '1h', undefined, null);
     expect(paste.maxViews).toBeNull();
 
     const stored = db._storage.get(paste.id);
@@ -405,7 +424,7 @@ describe('view limits and concurrency', () => {
   });
 
   it('creates unlimited paste when view limit is omitted', async () => {
-    const paste = await createPaste(db, 'Public', '1h');
+    const paste = await createPaste(env, 'Public', '1h');
     expect(paste.maxViews).toBeNull();
 
     const stored = db._storage.get(paste.id);
@@ -414,7 +433,7 @@ describe('view limits and concurrency', () => {
   });
 
   it('creates burn-after-reading paste correctly', async () => {
-    const paste = await createPaste(db, 'Secret', '1h', undefined, 1);
+    const paste = await createPaste(env, 'Secret', '1h', undefined, 1);
     expect(paste.maxViews).toBe(1);
 
     const stored = db._storage.get(paste.id);
@@ -423,54 +442,54 @@ describe('view limits and concurrency', () => {
   });
 
   it('password + burn-after-reading works correctly', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', 'password123', 1);
+    const paste = await createPaste(env, 'Secret', '1d', 'password123', 1);
     
     // getPaste should return 401 (password required), not consume a view
-    const getRes = await getPaste(db, paste.id);
+    const getRes = await getPaste(env, paste.id);
     expect('error' in getRes).toBe(true);
     if ('error' in getRes) {
       expect(getRes.status).toBe(401);
     }
 
     // Wrong password should not consume a view
-    const wrongRes = await unlockPaste(db, paste.id, 'wrongpassword');
+    const wrongRes = await unlockPaste(env, paste.id, 'wrongpassword');
     expect('error' in wrongRes).toBe(true);
     if ('error' in wrongRes) {
       expect(wrongRes.status).toBe(401);
     }
 
     // Correct password should work and consume the view
-    const successRes = await unlockPaste(db, paste.id, 'password123');
+    const successRes = await unlockPaste(env, paste.id, 'password123');
     expect('paste' in successRes).toBe(true);
 
     // Second correct password should fail (view exhausted)
-    const exhaustedRes = await unlockPaste(db, paste.id, 'password123');
+    const exhaustedRes = await unlockPaste(env, paste.id, 'password123');
     expect('error' in exhaustedRes).toBe(true);
     if ('error' in exhaustedRes) {
-      expect(exhaustedRes.status).toBe(410);
+      expect(exhaustedRes.status).toBe(404);
     }
   });
 
   it('password + view limit=5 works correctly', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', 'password123', 5);
+    const paste = await createPaste(env, 'Secret', '1d', 'password123', 5);
     
     for (let i = 0; i < 5; i++) {
-      const res = await unlockPaste(db, paste.id, 'password123');
+      const res = await unlockPaste(env, paste.id, 'password123');
       expect('paste' in res).toBe(true);
     }
 
-    const exhaustedRes = await unlockPaste(db, paste.id, 'password123');
+    const exhaustedRes = await unlockPaste(env, paste.id, 'password123');
     expect('error' in exhaustedRes).toBe(true);
     if ('error' in exhaustedRes) {
-      expect(exhaustedRes.status).toBe(410);
+      expect(exhaustedRes.status).toBe(404);
     }
   });
 
   it('expiration + view limit combination', async () => {
-    const paste = await createPaste(db, 'Combo', '1d', undefined, 5);
+    const paste = await createPaste(env, 'Combo', '1d', undefined, 5);
     
     // Should be accessible
-    const first = await getPaste(db, paste.id);
+    const first = await getPaste(env, paste.id);
     expect('paste' in first).toBe(true);
 
     // Force expiration
@@ -478,7 +497,7 @@ describe('view limits and concurrency', () => {
     db._storage.set(paste.id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
 
     // Should be expired
-    const expired = await getPaste(db, paste.id);
+    const expired = await getPaste(env, paste.id);
     expect('error' in expired).toBe(true);
     if ('error' in expired) {
       expect(expired.status).toBe(410);
@@ -486,28 +505,28 @@ describe('view limits and concurrency', () => {
   });
 
   it('incorrect password does not consume a view', async () => {
-    const paste = await createPaste(db, 'Secret', '1d', 'password123', 1);
+    const paste = await createPaste(env, 'Secret', '1d', 'password123', 1);
     
-    const failRes = await unlockPaste(db, paste.id, 'wrongpassword');
+    const failRes = await unlockPaste(env, paste.id, 'wrongpassword');
     expect('error' in failRes).toBe(true);
     if ('error' in failRes) {
       expect(failRes.status).toBe(401);
     }
 
-    const successRes = await unlockPaste(db, paste.id, 'password123');
+    const successRes = await unlockPaste(env, paste.id, 'password123');
     expect('paste' in successRes).toBe(true);
 
-    const failRes2 = await unlockPaste(db, paste.id, 'password123');
+    const failRes2 = await unlockPaste(env, paste.id, 'password123');
     expect('error' in failRes2).toBe(true);
     if ('error' in failRes2) {
-      expect(failRes2.status).toBe(410);
+      expect(failRes2.status).toBe(404);
     }
   });
 
   it('handles concurrent access safely (mock simulation)', async () => {
-    const paste = await createPaste(db, 'Concurrent', '1d', undefined, 2);
+    const paste = await createPaste(env, 'Concurrent', '1d', undefined, 2);
     
-    const requests = Array(5).fill(0).map(() => getPaste(db, paste.id));
+    const requests = Array(5).fill(0).map(() => getPaste(env, paste.id));
     const results = await Promise.all(requests);
     
     let successCount = 0;
@@ -522,7 +541,7 @@ describe('view limits and concurrency', () => {
     expect(limitCount).toBe(3);
     
     const dbRow = db._storage.get(paste.id);
-    expect(dbRow?.views_remaining).toBe(0);
+    expect(dbRow).toBeUndefined();
   });
 });
 
