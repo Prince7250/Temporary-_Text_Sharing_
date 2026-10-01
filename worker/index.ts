@@ -11,7 +11,8 @@ export default {
     if (pathname.startsWith('/api/')) {
       // Handle CORS preflight for API routes (same-origin, but just in case)
       if (request.method === 'OPTIONS') {
-        return new Response(null, { status: 204 });
+        const corsResponse = new Response(null, { status: 204 });
+        return addSecurityHeaders(corsResponse);
       }
 
       if (pathname === '/api/pastes' && request.method === 'POST') {

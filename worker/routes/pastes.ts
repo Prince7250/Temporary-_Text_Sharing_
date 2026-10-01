@@ -10,14 +10,24 @@ import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
  *  which may contain SQL-bound values (content, passwords, hashes). */
 function logSafeError(operation: string, error: unknown): void {
   if (error instanceof Error) {
+    let msg = error.message;
+    if (msg.includes('postgres://') || msg.includes('postgresql://') || msg.includes('password')) {
+      msg = 'Database error (sanitized)';
+    }
     const cause = error.cause instanceof Error ? ` | cause: ${error.cause.message}` : '';
-    console.error(`[${operation}] ${error.name}: ${error.message}${cause}`);
+    console.error(`[${operation}] ${error.name}: ${msg}${cause}`);
   } else {
     console.error(`[${operation}] Unknown error`);
   }
 }
 
 export async function handleCreatePaste(request: Request, env: Env): Promise<Response> {
+  const rawContentType = request.headers.get('Content-Type') || '';
+  const contentType = rawContentType.split(';')[0].trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    return errorResponse('Unsupported Media Type. Expected application/json.', 415);
+  }
+
   // Reject obviously oversized requests before parsing the body
   const contentLength = request.headers.get('Content-Length');
   if (contentLength && parseInt(contentLength, 10) > MAX_CONTENT_SIZE + 1024) {
@@ -30,7 +40,8 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
   // SECURITY NOTE: This is a temporary bypass STRICTLY for staging load tests (Grafana Cloud k6).
   // This must never be configured in production to prevent DDoS.
   const bypassToken = request.headers.get('X-Bypass-Token');
-  const isLoadTestBypass = env.LOAD_TEST_BYPASS_TOKEN && bypassToken === env.LOAD_TEST_BYPASS_TOKEN;
+  const isStaging = new URL(request.url).hostname === 'pastedrop-staging.princeagrawal7250.workers.dev';
+  const isLoadTestBypass = isStaging && env.LOAD_TEST_BYPASS_TOKEN && bypassToken === env.LOAD_TEST_BYPASS_TOKEN;
 
   if (!isLoadTestBypass) {
     const rateCheck = checkRateLimit(ip);
@@ -74,7 +85,7 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
     return jsonResponse(result, 201);
   } catch (error) {
     logSafeError('createPaste', error);
-    return errorResponse('An internal error occurred. Please try again.', 500);
+    return errorResponse('Service Unavailable', 503);
   }
 }
 
@@ -130,11 +141,17 @@ export async function handleGetPaste(id: string, request: Request, env: Env, ctx
     return res;
   } catch (error) {
     logSafeError('getPaste', error);
-    return errorResponse('An internal error occurred. Please try again.', 500);
+    return errorResponse('Service Unavailable', 503);
   }
 }
 
 export async function handleUnlockPaste(id: string, request: Request, env: Env): Promise<Response> {
+  const rawContentType = request.headers.get('Content-Type') || '';
+  const contentType = rawContentType.split(';')[0].trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    return errorResponse('Unsupported Media Type. Expected application/json.', 415);
+  }
+
   if (!validateId(id)) {
     return errorResponse('Paste not found.', 404);
   }
@@ -164,6 +181,6 @@ export async function handleUnlockPaste(id: string, request: Request, env: Env):
     return jsonResponse(result.paste);
   } catch (error) {
     logSafeError('unlockPaste', error);
-    return errorResponse('An internal error occurred. Please try again.', 500);
+    return errorResponse('Service Unavailable', 503);
   }
 }
