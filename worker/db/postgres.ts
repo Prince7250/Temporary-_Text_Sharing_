@@ -144,4 +144,25 @@ export class PostgresAdapter implements DatabaseAdapter {
       return result.rows as PasteRow[];
     });
   }
+
+  async getAuthorityState(): Promise<SystemState | null> {
+    return this.withClient(async (client) => {
+      const result = await client.query(`SELECT * FROM system_state WHERE id = 1`);
+      return result.rows[0] ? (result.rows[0] as SystemState) : null;
+    });
+  }
+
+  async advanceEpoch(expectedEpoch: number, newPrimary: string, newStatus: string): Promise<SystemState | null> {
+    const now = Math.floor(Date.now() / 1000);
+    return this.withClient(async (client) => {
+      const result = await client.query(`
+        UPDATE system_state
+        SET epoch = epoch + 1, primary_db = $1, status = $2, updated_at = $3
+        WHERE id = 1 AND epoch = $4
+        RETURNING *
+      `, [newPrimary, newStatus, now, expectedEpoch]);
+
+      return result.rows[0] ? (result.rows[0] as SystemState) : null;
+    });
+  }
 }

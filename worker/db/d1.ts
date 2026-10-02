@@ -161,4 +161,21 @@ export class D1Adapter implements DatabaseAdapter {
       DELETE FROM pastes WHERE id = ?
     `).bind(id).run();
   }
+
+  async getAuthorityState(): Promise<SystemState | null> {
+    const res = await this.db.prepare(`SELECT * FROM system_state WHERE id = 1`).first<SystemState>();
+    return res || null;
+  }
+
+  async advanceEpoch(expectedEpoch: number, newPrimary: string, newStatus: string): Promise<SystemState | null> {
+    const now = Math.floor(Date.now() / 1000);
+    const res = await this.db.prepare(`
+      UPDATE system_state
+      SET epoch = epoch + 1, primary_db = ?, status = ?, updated_at = ?
+      WHERE id = 1 AND epoch = ?
+      RETURNING *
+    `).bind(newPrimary, newStatus, now, expectedEpoch).first<SystemState>();
+
+    return res || null;
+  }
 }

@@ -47,3 +47,11 @@ export interface GetPasteResponse {
 export interface ApiErrorResponse {
   error: string;
 }
+
+export interface SystemState {
+  id: number;
+  epoch: number;
+  primary_db: string;
+  status: string;
+  updated_at: number;
+}

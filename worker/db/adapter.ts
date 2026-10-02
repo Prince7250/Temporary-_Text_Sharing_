@@ -50,4 +50,14 @@ export interface DatabaseAdapter {
    * Fetches specific pastes by their IDs.
    */
   getPastesByIds(ids: string[]): Promise<PasteRow[]>;
+
+  /**
+   * Phase 4A: Returns the current authority state of this database.
+   */
+  getAuthorityState(): Promise<SystemState | null>;
+
+  /**
+   * Phase 4A: Atomically advances the epoch if and only if expectedEpoch matches current.
+   */
+  advanceEpoch(expectedEpoch: number, newPrimary: string, newStatus: string): Promise<SystemState | null>;
 }

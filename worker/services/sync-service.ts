@@ -8,6 +8,7 @@ export interface SyncEvent {
   operation: SyncOperation;
   pasteId: string;
   timestamp: number;
+  epoch?: number;
   payload?: Partial<PasteRow>;
 }
 
@@ -25,6 +26,7 @@ export async function sendSyncEvent(
     operation,
     pasteId,
     timestamp: Date.now(),
+    epoch: 1, // Phase 4A default epoch
     payload
   };
 
