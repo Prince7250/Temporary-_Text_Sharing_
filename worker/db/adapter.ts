@@ -40,4 +40,14 @@ export interface DatabaseAdapter {
    * Deletes expired pastes up to batchSize. Returns number of rows deleted.
    */
   cleanupExpired(now: number, batchSize: number): Promise<string[]>;
+
+  /**
+   * Fetches a batch of pastes strictly ordered by ID for keyset pagination.
+   */
+  getPastesBatch(lastId: string, limit: number): Promise<PasteRow[]>;
+
+  /**
+   * Fetches specific pastes by their IDs.
+   */
+  getPastesByIds(ids: string[]): Promise<PasteRow[]>;
 }

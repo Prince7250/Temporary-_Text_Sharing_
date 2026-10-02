@@ -8,13 +8,13 @@ export class D1Adapter implements DatabaseAdapter {
     const result = await this.db
       .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(
-        paste.id, 
-        paste.content, 
-        paste.created_at, 
-        paste.expires_at, 
-        paste.password_hash, 
-        paste.password_salt, 
-        paste.max_views, 
+        paste.id,
+        paste.content,
+        paste.created_at,
+        paste.expires_at,
+        paste.password_hash,
+        paste.password_salt,
+        paste.max_views,
         paste.views_remaining
       )
       .run();
@@ -35,9 +35,9 @@ export class D1Adapter implements DatabaseAdapter {
 
   async decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null> {
     const res = await this.db.prepare(`
-      UPDATE pastes 
+      UPDATE pastes
       SET views_remaining = views_remaining - 1
-      WHERE id = ? 
+      WHERE id = ?
         AND password_hash IS NULL
         AND (expires_at IS NULL OR expires_at > ?)
         AND views_remaining > 1
@@ -48,8 +48,8 @@ export class D1Adapter implements DatabaseAdapter {
 
   async deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null> {
     const res = await this.db.prepare(`
-      DELETE FROM pastes 
-      WHERE id = ? 
+      DELETE FROM pastes
+      WHERE id = ?
         AND password_hash IS NULL
         AND (expires_at IS NULL OR expires_at > ?)
         AND views_remaining = 1
@@ -60,9 +60,9 @@ export class D1Adapter implements DatabaseAdapter {
 
   async decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null> {
     const res = await this.db.prepare(`
-      UPDATE pastes 
+      UPDATE pastes
       SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
-      WHERE id = ? 
+      WHERE id = ?
         AND (expires_at IS NULL OR expires_at > ?)
         AND (views_remaining IS NULL OR views_remaining > 1)
       RETURNING id, content, created_at, expires_at, max_views, views_remaining
@@ -83,7 +83,7 @@ export class D1Adapter implements DatabaseAdapter {
 
   async cleanupExpired(now: number, batchSize: number): Promise<string[]> {
     const res = await this.db.prepare(`
-      DELETE FROM pastes 
+      DELETE FROM pastes
       WHERE id IN (SELECT id FROM pastes WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT ?)
       RETURNING id
     `).bind(now, batchSize).all<{ id: string }>();
@@ -91,15 +91,55 @@ export class D1Adapter implements DatabaseAdapter {
     return res.results ? res.results.map(r => r.id) : [];
   }
 
-  // --- Synchronization Consumer Methods ---
+  async getPastesBatch(lastId: string, limit: number): Promise<PasteRow[]> {
+    const res = await this.db.prepare(`
+      SELECT * FROM pastes
+      WHERE id > ?
+      ORDER BY id ASC
+      LIMIT ?
+    `).bind(lastId, limit).all<PasteRow>();
+    return res.results || [];
+  }
+
+  async getPastesByIds(ids: string[]): Promise<PasteRow[]> {
+    if (ids.length === 0) return [];
+    // D1 does not have ANY() array operator, so we use IN (?, ?, ...)
+    const placeholders = ids.map(() => '?').join(',');
+    const res = await this.db.prepare(`
+      SELECT * FROM pastes WHERE id IN (${placeholders})
+    `).bind(...ids).all<PasteRow>();
+    return res.results || [];
+  }
+
+  // --- Synchronization Consumer & Reconciliation Methods ---
+
+  async syncForceUpsert(paste: PasteRow): Promise<void> {
+    // Used by reconciliation to blindly force D1 to match PG authoritative state.
+    await this.db.prepare(`DELETE FROM sync_tombstones WHERE id = ?`).bind(paste.id).run();
+    await this.db.prepare(`
+      INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        content = excluded.content,
+        created_at = excluded.created_at,
+        expires_at = excluded.expires_at,
+        password_hash = excluded.password_hash,
+        password_salt = excluded.password_salt,
+        max_views = excluded.max_views,
+        views_remaining = excluded.views_remaining
+    `).bind(
+      paste.id, paste.content, paste.created_at, paste.expires_at,
+      paste.password_hash, paste.password_salt, paste.max_views, paste.views_remaining
+    ).run();
+  }
 
   async syncCreatePaste(paste: PasteRow): Promise<void> {
     await this.db.prepare(`
-      INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) 
+      INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?
       WHERE NOT EXISTS (SELECT 1 FROM sync_tombstones WHERE id = ?)
     `).bind(
-      paste.id, paste.content, paste.created_at, paste.expires_at, 
+      paste.id, paste.content, paste.created_at, paste.expires_at,
       paste.password_hash, paste.password_salt, paste.max_views, paste.views_remaining,
       paste.id
     ).run();
@@ -107,8 +147,8 @@ export class D1Adapter implements DatabaseAdapter {
 
   async syncUpdateViews(id: string, viewsRemaining: number): Promise<void> {
     await this.db.prepare(`
-      UPDATE pastes 
-      SET views_remaining = ? 
+      UPDATE pastes
+      SET views_remaining = ?
       WHERE id = ? AND (views_remaining IS NULL OR views_remaining > ?)
     `).bind(viewsRemaining, id, viewsRemaining).run();
   }

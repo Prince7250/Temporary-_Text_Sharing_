@@ -75,6 +75,14 @@ export default {
     } catch (error) {
       console.error('Cleanup failed:', error);
     }
+
+    try {
+      const { runReconciliation } = await import('./services/reconciliation-service');
+      const stats = await runReconciliation(env);
+      console.log(`Reconciliation stats:`, stats);
+    } catch (error) {
+      console.error('Reconciliation failed:', error);
+    }
   },
 
   async queue(batch: MessageBatch<any>, env: Env, _ctx: ExecutionContext): Promise<void> {

@@ -22,13 +22,13 @@ export class PostgresAdapter implements DatabaseAdapter {
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (id) DO NOTHING
       `, [
-        paste.id, 
-        paste.content, 
-        paste.created_at, 
-        paste.expires_at, 
-        paste.password_hash, 
-        paste.password_salt, 
-        paste.max_views, 
+        paste.id,
+        paste.content,
+        paste.created_at,
+        paste.expires_at,
+        paste.password_hash,
+        paste.password_salt,
+        paste.max_views,
         paste.views_remaining
       ]);
       return result.rowCount !== null && result.rowCount > 0;
@@ -38,7 +38,7 @@ export class PostgresAdapter implements DatabaseAdapter {
   async getPaste(id: string): Promise<PasteRow | null> {
     return this.withClient(async (client) => {
       const { rows } = await client.query<PasteRow>(`
-        SELECT id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining 
+        SELECT id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining
         FROM pastes WHERE id = $1
       `, [id]);
       return rows[0] || null;
@@ -54,9 +54,9 @@ export class PostgresAdapter implements DatabaseAdapter {
   async decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null> {
     return this.withClient(async (client) => {
       const updateRes = await client.query<PasteRow>(`
-        UPDATE pastes 
+        UPDATE pastes
         SET views_remaining = views_remaining - 1
-        WHERE id = $1 
+        WHERE id = $1
           AND password_hash IS NULL
           AND (expires_at IS NULL OR expires_at > $2)
           AND views_remaining > 1
@@ -69,8 +69,8 @@ export class PostgresAdapter implements DatabaseAdapter {
   async deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null> {
     return this.withClient(async (client) => {
       const deleteRes = await client.query<PasteRow>(`
-        DELETE FROM pastes 
-        WHERE id = $1 
+        DELETE FROM pastes
+        WHERE id = $1
           AND password_hash IS NULL
           AND (expires_at IS NULL OR expires_at > $2)
           AND views_remaining = 1
@@ -83,9 +83,9 @@ export class PostgresAdapter implements DatabaseAdapter {
   async decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null> {
     return this.withClient(async (client) => {
       const updateRes = await client.query<PasteRow>(`
-        UPDATE pastes 
+        UPDATE pastes
         SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
-        WHERE id = $1 
+        WHERE id = $1
           AND (expires_at IS NULL OR expires_at > $2)
           AND (views_remaining IS NULL OR views_remaining > 1)
         RETURNING id, content, created_at, expires_at, max_views, views_remaining
@@ -110,15 +110,38 @@ export class PostgresAdapter implements DatabaseAdapter {
   async cleanupExpired(now: number, batchSize: number): Promise<string[]> {
     return this.withClient(async (client) => {
       const result = await client.query<{ id: string }>(`
-        DELETE FROM pastes 
+        DELETE FROM pastes
         WHERE id IN (
-          SELECT id FROM pastes 
-          WHERE expires_at IS NOT NULL AND expires_at < $1 
+          SELECT id FROM pastes
+          WHERE expires_at IS NOT NULL AND expires_at < $1
           LIMIT $2
         )
         RETURNING id
       `, [now, batchSize]);
       return result.rows.map(r => r.id);
+    });
+  }
+
+  async getPastesBatch(lastId: string, limit: number): Promise<PasteRow[]> {
+    return this.withClient(async (client) => {
+      const result = await client.query(`
+        SELECT * FROM pastes
+        WHERE id > $1
+        ORDER BY id ASC
+        LIMIT $2
+      `, [lastId, limit]);
+      return result.rows as PasteRow[];
+    });
+  }
+
+  async getPastesByIds(ids: string[]): Promise<PasteRow[]> {
+    if (ids.length === 0) return [];
+    return this.withClient(async (client) => {
+      const result = await client.query(`
+        SELECT * FROM pastes
+        WHERE id = ANY($1)
+      `, [ids]);
+      return result.rows as PasteRow[];
     });
   }
 }
