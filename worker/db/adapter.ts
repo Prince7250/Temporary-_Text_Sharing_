@@ -39,5 +39,5 @@ export interface DatabaseAdapter {
   /**
    * Deletes expired pastes up to batchSize. Returns number of rows deleted.
    */
-  cleanupExpired(now: number, batchSize: number): Promise<number>;
+  cleanupExpired(now: number, batchSize: number): Promise<string[]>;
 }

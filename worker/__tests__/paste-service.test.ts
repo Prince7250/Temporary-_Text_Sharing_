@@ -17,6 +17,18 @@ function createMockDB() {
             return null;
           },
           all: async <T>(): Promise<{ results: T[] }> => {
+            if (sql.includes('DELETE FROM pastes') && sql.includes('WHERE id IN')) {
+              const now = args[0] as number;
+              const deleted: any[] = [];
+              for (const [key, val] of storage.entries()) {
+                if (val.expires_at !== null && val.expires_at < now) {
+                  storage.delete(key);
+                  deleted.push({ id: key });
+                }
+              }
+              return { results: deleted as unknown as T[] };
+            }
+
             if ((sql.includes('UPDATE pastes') || sql.includes('DELETE FROM pastes')) && sql.includes('RETURNING')) {
               const id = args[0] as string;
               const now = args[1] as number;
@@ -29,7 +41,7 @@ function createMockDB() {
               if (row.views_remaining !== null) {
                 row.views_remaining -= 1;
               }
-              if (sql.includes('DELETE FROM pastes')) {
+              if (sql.includes('DELETE FROM pastes') && sql.includes('views_remaining = 1')) {
                 storage.delete(id);
               }
               return { results: [row as unknown as T] };
@@ -50,17 +62,6 @@ function createMockDB() {
               const has = storage.has(id);
               storage.delete(id);
               return { meta: { changes: has ? 1 : 0 } };
-            }
-            if (sql.includes('DELETE FROM pastes')) {
-              const now = args[0] as number;
-              let deleted = 0;
-              for (const [key, val] of storage.entries()) {
-                if (val.expires_at !== null && val.expires_at < now) {
-                  storage.delete(key);
-                  deleted++;
-                }
-              }
-              return { meta: { changes: deleted } };
             }
             return { meta: { changes: 0 } };
           },

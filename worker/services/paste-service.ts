@@ -3,6 +3,7 @@ import { generateId } from './id-generator';
 import type { Env, PasteRow, GetPasteResponse } from '../types';
 import { hashPassword, comparePassword, encryptContent, decryptContent } from '../utils/crypto';
 import { getDatabase } from '../db/manager';
+import { sendSyncEvent } from './sync-service';
 
 async function tryDecrypt(content: string, env: Env): Promise<string> {
   if (!content.startsWith('$v1$')) return content;
@@ -71,6 +72,17 @@ export async function createPaste(
     });
 
     if (inserted) {
+      await sendSyncEvent(env, 'CREATE', id, {
+        id,
+        content: finalContent,
+        created_at: now,
+        expires_at: expiresAt,
+        password_hash: hash,
+        password_salt: salt,
+        max_views: maxViews,
+        views_remaining: viewsRemaining
+      });
+
       return {
         id,
         expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
@@ -95,6 +107,7 @@ export async function getPaste(
   if (!row) return { error: 'Paste not found.', status: 404 };
   if (row.expires_at !== null && now >= row.expires_at) {
     await db.deletePaste(id);
+    await sendSyncEvent(env, 'DELETE', id);
     return { error: 'This paste has expired.', status: 410 };
   }
   if (row.password_hash !== null) return { error: 'PASSWORD_REQUIRED', status: 401 };
@@ -108,8 +121,14 @@ export async function getPaste(
   let updatedRow: PasteRow | null;
   if (row.views_remaining === 1) {
     updatedRow = await db.deleteAndReturnGet(id, now);
+    if (updatedRow) {
+      await sendSyncEvent(env, 'DELETE', id);
+    }
   } else {
     updatedRow = await db.decrementViewLimitGet(id, now);
+    if (updatedRow && updatedRow.views_remaining !== null) {
+      await sendSyncEvent(env, 'UPDATE_VIEWS', id, { views_remaining: updatedRow.views_remaining });
+    }
   }
 
   if (updatedRow) {
@@ -133,6 +152,7 @@ export async function unlockPaste(
   if (!row) return { error: 'Paste not found.', status: 404 };
   if (row.expires_at !== null && now >= row.expires_at) {
     await db.deletePaste(id);
+    await sendSyncEvent(env, 'DELETE', id);
     return { error: 'This paste has expired.', status: 410 };
   }
   if (row.views_remaining !== null && row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -145,8 +165,14 @@ export async function unlockPaste(
   let updatedRow: PasteRow | null;
   if (row.views_remaining === 1) {
     updatedRow = await db.deleteAndReturnUnlock(id, now);
+    if (updatedRow) {
+      await sendSyncEvent(env, 'DELETE', id);
+    }
   } else {
     updatedRow = await db.decrementViewLimitUnlock(id, now);
+    if (updatedRow && updatedRow.views_remaining !== null) {
+      await sendSyncEvent(env, 'UPDATE_VIEWS', id, { views_remaining: updatedRow.views_remaining });
+    }
   }
 
   if (!updatedRow) {
@@ -159,5 +185,13 @@ export async function unlockPaste(
 export async function cleanupExpired(env: Env): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
   const db = getDatabase(env);
-  return await db.cleanupExpired(now, CLEANUP_BATCH_SIZE);
+  const deletedIds = await db.cleanupExpired(now, CLEANUP_BATCH_SIZE);
+  
+  if (deletedIds.length > 0 && env.DB_SYNC_QUEUE) {
+    for (const id of deletedIds) {
+      await sendSyncEvent(env, 'DELETE', id);
+    }
+  }
+  
+  return deletedIds.length;
 }

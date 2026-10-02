@@ -5,6 +5,7 @@ export interface Env {
   HYPERDRIVE?: Hyperdrive;
   APP_ENCRYPTION_KEY?: string;
   ENVIRONMENT?: string;
+  DB_SYNC_QUEUE?: Queue<any>;
 }
 
 export interface PasteRow {

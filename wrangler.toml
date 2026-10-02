@@ -24,6 +24,16 @@ crons = ["0 * * * *"]
 binding = "HYPERDRIVE"
 id = "ac894692bb3c41399e03410a91da7a17"
 
+[[queues.producers]]
+binding = "DB_SYNC_QUEUE"
+queue = "txtli-db-sync"
+
+[[queues.consumers]]
+queue = "txtli-db-sync"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 3
+
 [env.staging]
 name = "pastedrop-staging"
 
@@ -39,3 +49,13 @@ migrations_dir = "migrations"
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
 id = "ac894692bb3c41399e03410a91da7a17"
+
+[[env.staging.queues.producers]]
+binding = "DB_SYNC_QUEUE"
+queue = "txtli-db-sync-staging"
+
+[[env.staging.queues.consumers]]
+queue = "txtli-db-sync-staging"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 3

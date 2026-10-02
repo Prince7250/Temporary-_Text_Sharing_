@@ -107,17 +107,18 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async cleanupExpired(now: number, batchSize: number): Promise<number> {
+  async cleanupExpired(now: number, batchSize: number): Promise<string[]> {
     return this.withClient(async (client) => {
-      const result = await client.query(`
+      const result = await client.query<{ id: string }>(`
         DELETE FROM pastes 
         WHERE id IN (
           SELECT id FROM pastes 
           WHERE expires_at IS NOT NULL AND expires_at < $1 
           LIMIT $2
         )
+        RETURNING id
       `, [now, batchSize]);
-      return result.rowCount ?? 0;
+      return result.rows.map(r => r.id);
     });
   }
 }

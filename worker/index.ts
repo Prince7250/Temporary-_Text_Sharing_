@@ -76,4 +76,48 @@ export default {
       console.error('Cleanup failed:', error);
     }
   },
-} satisfies ExportedHandler<Env>;
+
+  async queue(batch: MessageBatch<any>, env: Env, _ctx: ExecutionContext): Promise<void> {
+    if (!env.DB) return; // D1 must be available to consume
+    const { D1Adapter } = await import('./db/d1');
+    const d1Adapter = new D1Adapter(env.DB);
+
+    for (const message of batch.messages) {
+      try {
+        const event = message.body;
+        
+        if (!event || event.version !== 1) {
+          console.warn(`[sync] Dropping unsupported or malformed event:`, event);
+          message.ack();
+          continue;
+        }
+
+        switch (event.operation) {
+          case 'CREATE':
+            if (event.payload) {
+              await d1Adapter.syncCreatePaste(event.payload);
+            }
+            break;
+          case 'UPDATE_VIEWS':
+            if (event.payload?.views_remaining !== undefined) {
+              await d1Adapter.syncUpdateViews(event.pasteId, event.payload.views_remaining);
+            }
+            break;
+          case 'DELETE':
+            await d1Adapter.syncDeletePaste(event.pasteId, event.timestamp);
+            break;
+          default:
+            console.warn(`[sync] Unknown operation: ${event.operation}`);
+            break;
+        }
+
+        // Successfully applied idempotently
+        message.ack();
+      } catch (error) {
+        console.error(`[sync] Error processing event ${message.body?.eventId}:`, error);
+        // Retry transient D1 failures
+        message.retry();
+      }
+    }
+  },
+} satisfies ExportedHandler<Env, any, any>;
