@@ -103,12 +103,26 @@ export class D1Adapter implements DatabaseAdapter {
 
   async getPastesByIds(ids: string[]): Promise<PasteRow[]> {
     if (ids.length === 0) return [];
-    // D1 does not have ANY() array operator, so we use IN (?, ?, ...)
-    const placeholders = ids.map(() => '?').join(',');
-    const res = await this.db.prepare(`
-      SELECT * FROM pastes WHERE id IN (${placeholders})
-    `).bind(...ids).all<PasteRow>();
-    return res.results || [];
+
+    // SQLite has a strict bound-parameter limit (traditionally 999).
+    // We chunk the array to a conservative size of 100 to prevent oversized SQL statements
+    // during large reconciliation batches.
+    const CHUNK_SIZE = 100;
+    const results: PasteRow[] = [];
+
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(',');
+      const res = await this.db.prepare(`
+        SELECT * FROM pastes WHERE id IN (${placeholders})
+      `).bind(...chunk).all<PasteRow>();
+
+      if (res.results) {
+        results.push(...res.results);
+      }
+    }
+
+    return results;
   }
 
   // --- Synchronization Consumer & Reconciliation Methods ---
