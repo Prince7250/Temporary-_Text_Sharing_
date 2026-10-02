@@ -82,6 +82,9 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
 
   try {
     const result = await createPaste(env, body.content, body.expiration, body.password, body.viewLimit);
+    if ('error' in result) {
+      return errorResponse(result.error, result.status);
+    }
     return jsonResponse(result, 201);
   } catch (error) {
     logSafeError('createPaste', error);

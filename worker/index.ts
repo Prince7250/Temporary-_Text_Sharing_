@@ -100,19 +100,25 @@ export default {
           continue;
         }
 
+        if (!event.epoch) {
+          console.warn(`[sync] Dropping event without epoch:`, event);
+          message.ack();
+          continue;
+        }
+
         switch (event.operation) {
           case 'CREATE':
             if (event.payload) {
-              await d1Adapter.syncCreatePaste(event.payload);
+              await d1Adapter.syncCreatePaste(event.payload, event.epoch);
             }
             break;
           case 'UPDATE_VIEWS':
             if (event.payload?.views_remaining !== undefined) {
-              await d1Adapter.syncUpdateViews(event.pasteId, event.payload.views_remaining);
+              await d1Adapter.syncUpdateViews(event.pasteId, event.payload.views_remaining, event.epoch);
             }
             break;
           case 'DELETE':
-            await d1Adapter.syncDeletePaste(event.pasteId, event.timestamp);
+            await d1Adapter.syncDeletePaste(event.pasteId, event.timestamp, event.epoch);
             break;
           default:
             console.warn(`[sync] Unknown operation: ${event.operation}`);

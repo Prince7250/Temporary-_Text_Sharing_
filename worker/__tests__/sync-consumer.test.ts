@@ -33,7 +33,7 @@ describe('D1 Sync Consumer Idempotency', () => {
       password_hash: null, password_salt: null, max_views: null, views_remaining: null
     };
     
-    await d1Adapter.syncCreatePaste(paste);
+    await d1Adapter.syncCreatePaste(paste, 1);
     
     expect(dbMock.prepare).toHaveBeenCalled();
     const query = dbMock._statements[0];
@@ -42,7 +42,7 @@ describe('D1 Sync Consumer Idempotency', () => {
   });
 
   it('syncUpdateViews enforces monotonic decrement using views_remaining', async () => {
-    await d1Adapter.syncUpdateViews('abc', 4);
+    await d1Adapter.syncUpdateViews('abc', 4, 1);
     
     expect(dbMock.prepare).toHaveBeenCalled();
     const query = dbMock._statements[0];
@@ -51,7 +51,7 @@ describe('D1 Sync Consumer Idempotency', () => {
   });
 
   it('syncDeletePaste inserts into tombstone before deleting', async () => {
-    await d1Adapter.syncDeletePaste('abc', 123456);
+    await d1Adapter.syncDeletePaste('abc', 123456, 1);
     
     expect(dbMock._statements.length).toBe(2);
     expect(dbMock._statements[0]).toContain('INSERT OR IGNORE INTO sync_tombstones');

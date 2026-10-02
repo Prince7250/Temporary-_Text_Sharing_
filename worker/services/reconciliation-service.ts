@@ -40,6 +40,10 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
   const d1 = new D1Adapter(env.DB);
   const now = Math.floor(Date.now() / 1000);
 
+  const pgState = await pg.getAuthorityState();
+  if (!pgState || pgState.status !== 'PRIMARY') return stats;
+  const expectedEpoch = pgState.epoch;
+
   // Pass 1: Sync PostgreSQL -> D1 (Fix missing and drifted rows in D1)
   let pgLastId = '';
   while (true) {
@@ -54,10 +58,10 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
       try {
         const d1Row = d1Map.get(pgRow.id);
         if (!d1Row) {
-          await d1.syncForceUpsert(pgRow);
+          await d1.syncForceUpsert(pgRow, expectedEpoch);
           stats.inserted++;
         } else if (!rowsEqual(pgRow, d1Row)) {
-          await d1.syncForceUpsert(pgRow);
+          await d1.syncForceUpsert(pgRow, expectedEpoch);
           stats.updated++;
         } else {
           stats.already_sync++;
@@ -85,7 +89,7 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
           try {
             // Since PG is authoritative, if it's missing in PG, it must be deleted from D1.
             // Also write tombstone, so delayed CREATEs don't resurrect it.
-            await d1.syncDeletePaste(d1Row.id, now);
+            await d1.syncDeletePaste(d1Row.id, now, expectedEpoch);
             stats.deleted++;
           } catch (e) {
              stats.errors++;

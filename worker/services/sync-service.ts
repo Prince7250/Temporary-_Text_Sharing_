@@ -15,7 +15,8 @@ export interface SyncEvent {
 export async function sendSyncEvent(
   env: Env, 
   operation: SyncOperation, 
-  pasteId: string, 
+  pasteId: string,
+  expectedEpoch: number,
   payload?: Partial<PasteRow>
 ): Promise<void> {
   if (!env.DB_SYNC_QUEUE) return;
@@ -26,7 +27,7 @@ export async function sendSyncEvent(
     operation,
     pasteId,
     timestamp: Date.now(),
-    epoch: 1, // Phase 4A default epoch
+    epoch: expectedEpoch,
     payload
   };
 

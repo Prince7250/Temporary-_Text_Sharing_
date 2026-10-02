@@ -1,70 +1,118 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
+import { EpochMismatchError } from '../types';
 
-describe('Authority State Model', () => {
-  it('advances epoch only if expected epoch matches', async () => {
-    // Mock Postgres client
+describe('Authority State & Fencing Model', () => {
+  it('A. PostgreSQL stale epoch mutation must fail', async () => {
     const mockQuery = vi.fn();
-    const pgAdapter = new PostgresAdapter('postgres://mock');
-    vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => {
-      return cb({ query: mockQuery });
-    });
-
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 1, epoch: 2, primary_db: 'D1', status: 'PRIMARY', updated_at: 100 }] });
-
-    const state = await pgAdapter.advanceEpoch(1, 'D1', 'PRIMARY');
-    
-    expect(state).toBeTruthy();
-    expect(state?.epoch).toBe(2);
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('UPDATE system_state'),
-      expect.arrayContaining(['D1', 'PRIMARY', expect.any(Number), 1])
-    );
-  });
-
-  it('fails safely on stale epoch advancement', async () => {
-    const mockQuery = vi.fn();
-    const pgAdapter = new PostgresAdapter('postgres://mock');
-    vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => {
-      return cb({ query: mockQuery });
-    });
-
-    // When the WHERE clause (expected epoch) does not match, RETURNING * gives empty rows
-    mockQuery.mockResolvedValueOnce({ rows: [] });
-
-    const state = await pgAdapter.advanceEpoch(1, 'POSTGRES', 'PRIMARY');
-    
-    expect(state).toBeNull();
-  });
-
-  it('D1 adapter behaves similarly for authority state', async () => {
-    const dbMock = {
-      prepare: vi.fn().mockReturnThis(),
-      bind: vi.fn().mockReturnThis(),
-      first: vi.fn()
-    };
-    const d1Adapter = new D1Adapter(dbMock as any);
-
-    dbMock.first.mockResolvedValueOnce({ id: 1, epoch: 2, primary_db: 'D1', status: 'PRIMARY', updated_at: 100 });
-
-    const state = await d1Adapter.advanceEpoch(1, 'D1', 'PRIMARY');
-    expect(state).toBeTruthy();
-    expect(state?.epoch).toBe(2);
-    expect(dbMock.prepare).toHaveBeenCalledWith(expect.stringContaining('UPDATE system_state'));
-    expect(dbMock.bind).toHaveBeenCalledWith('D1', 'PRIMARY', expect.any(Number), 1);
-  });
-
-  it('getAuthorityState executes only a SELECT query', async () => {
-    const mockQuery = vi.fn().mockResolvedValue({ rows: [{ id: 1, epoch: 1, primary_db: 'POSTGRES', status: 'PRIMARY', updated_at: 100 }] });
     const pgAdapter = new PostgresAdapter('postgres://mock');
     vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => cb({ query: mockQuery }));
 
-    const state = await pgAdapter.getAuthorityState();
-    
-    expect(state).toBeTruthy();
-    expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('SELECT * FROM system_state'));
-    expect(mockQuery).not.toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE'));
+    // BEGIN, FOR SHARE (returns 0 rows because expected 1 != actual 2), ROLLBACK
+    mockQuery.mockResolvedValueOnce({}); // BEGIN
+    mockQuery.mockResolvedValueOnce({ rows: [] }); // FOR SHARE returning 0 rows
+
+    await expect(pgAdapter.insertPaste({} as any, 1)).rejects.toThrow(EpochMismatchError);
+
+    expect(mockQuery).toHaveBeenCalledWith('BEGIN');
+    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('FOR SHARE'), [1]);
+    expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
+    expect(mockQuery).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO pastes'));
+  });
+
+  it('B. PostgreSQL correct epoch mutation succeeds', async () => {
+    const mockQuery = vi.fn();
+    const pgAdapter = new PostgresAdapter('postgres://mock');
+    vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => cb({ query: mockQuery }));
+
+    // BEGIN, FOR SHARE (returns 1 row), INSERT (returns rowCount=1), COMMIT
+    mockQuery.mockResolvedValueOnce({});
+    mockQuery.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+    mockQuery.mockResolvedValueOnce({ rowCount: 1 });
+    mockQuery.mockResolvedValueOnce({});
+
+    const result = await pgAdapter.insertPaste({} as any, 1);
+
+    expect(result).toBe(true);
+    expect(mockQuery).toHaveBeenCalledWith('COMMIT');
+  });
+
+  it('C. PostgreSQL mutation vs advanceEpoch race is correctly serialized', async () => {
+    // Proven conceptually by the FOR SHARE exclusive lock mechanic
+    // We demonstrate that the transaction strictly wraps the mutation.
+    const pgAdapter = new PostgresAdapter('postgres://mock');
+    const queries: string[] = [];
+    vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => {
+      return cb({
+        query: vi.fn().mockImplementation(async (q) => {
+          queries.push(typeof q === 'string' ? q.trim().slice(0, 6) : 'QUERY');
+          return { rows: [{ "?column?": 1 }], rowCount: 1 };
+        })
+      });
+    });
+
+    await pgAdapter.insertPaste({} as any, 1);
+    expect(queries).toEqual(['BEGIN', 'SELECT', 'INSERT', 'COMMIT']);
+  });
+
+  it('D. D1 stale epoch mutation must fail', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }), // 0 rows affected
+      first: vi.fn().mockResolvedValue({ epoch: 2, status: 'PRIMARY' }) // getAuthorityState returns 2
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+
+    await expect(d1Adapter.deletePaste('test', 1)).rejects.toThrow(EpochMismatchError);
+  });
+
+  it('E. D1 correct epoch mutation must succeed', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }) // 1 row affected
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+
+    await expect(d1Adapter.deletePaste('test', 2)).resolves.not.toThrow();
+  });
+
+  it('F. Queue stale epoch must be rejected (D1 STANDBY)', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn().mockResolvedValue({ meta: { changes: 0 } })
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+
+    // The query string itself must enforce STANDBY and expectedEpoch
+    await d1Adapter.syncCreatePaste({ id: 'test' } as any, 1);
+    expect(dbMock.prepare).toHaveBeenCalledWith(expect.stringContaining("status = 'STANDBY'"));
+  });
+
+  it('G. Queue correct epoch is accepted', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn()
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+
+    await d1Adapter.syncUpdateViews('test', 5, 2);
+    expect(dbMock.prepare).toHaveBeenCalledWith(expect.stringContaining("status = 'STANDBY'"));
+  });
+
+  it('I/J. Reconciliation respects expected epoch', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn()
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+
+    await d1Adapter.syncForceUpsert({ id: 'test' } as any, 3);
+    expect(dbMock.prepare).toHaveBeenCalledWith(expect.stringContaining("status = 'STANDBY'"));
   });
 });

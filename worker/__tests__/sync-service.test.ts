@@ -19,7 +19,7 @@ describe('Sync Service', () => {
     const pasteId = 'paste123';
     const payload = { id: pasteId, content: 'test', views_remaining: null };
     
-    await sendSyncEvent(env, 'CREATE', pasteId, payload);
+    await sendSyncEvent(env, 'CREATE', pasteId, 1, payload);
     
     expect(queueMock.send).toHaveBeenCalledTimes(1);
     const sent = queueMock.send.mock.calls[0][0];
@@ -32,7 +32,7 @@ describe('Sync Service', () => {
   });
 
   it('should format and send UPDATE_VIEWS event correctly', async () => {
-    await sendSyncEvent(env, 'UPDATE_VIEWS', 'paste456', { views_remaining: 5 });
+    await sendSyncEvent(env, 'UPDATE_VIEWS', 'paste456', 1, { views_remaining: 5 });
     
     expect(queueMock.send).toHaveBeenCalledTimes(1);
     const sent = queueMock.send.mock.calls[0][0];
@@ -42,7 +42,7 @@ describe('Sync Service', () => {
   });
 
   it('should format and send DELETE event correctly', async () => {
-    await sendSyncEvent(env, 'DELETE', 'paste789');
+    await sendSyncEvent(env, 'DELETE', 'paste789', 1);
     
     expect(queueMock.send).toHaveBeenCalledTimes(1);
     const sent = queueMock.send.mock.calls[0][0];
@@ -53,12 +53,12 @@ describe('Sync Service', () => {
 
   it('should not throw if DB_SYNC_QUEUE is missing', async () => {
     const noQueueEnv = {} as Env;
-    await expect(sendSyncEvent(noQueueEnv, 'DELETE', 'paste789')).resolves.not.toThrow();
+    await expect(sendSyncEvent(noQueueEnv, 'DELETE', 'paste789', 1)).resolves.not.toThrow();
   });
 
   it('should silently handle queue send failures to prevent PostgreSQL rollback', async () => {
     queueMock.send.mockRejectedValue(new Error('Queue outage'));
     // Supabase must not be impacted by queue errors
-    await expect(sendSyncEvent(env, 'DELETE', 'paste789')).resolves.not.toThrow();
+    await expect(sendSyncEvent(env, 'DELETE', 'paste789', 1)).resolves.not.toThrow();
   });
 });

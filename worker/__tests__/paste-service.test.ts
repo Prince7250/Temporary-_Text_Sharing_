@@ -7,8 +7,11 @@ function createMockDB() {
   const mockDB = {
     prepare: vi.fn((sql: string) => {
       return {
-        bind: (...args: unknown[]) => ({
+        first: async () => { if (sql.includes('FROM system_state')) return { epoch: 1, status: 'PRIMARY', primary_db: 'D1' }; return null; }, bind: (...args: unknown[]) => ({
           first: async <T>(): Promise<T | null> => {
+            if (sql.includes('FROM system_state')) {
+              return { epoch: 1, status: 'PRIMARY', primary_db: 'D1' } as unknown as T;
+            }
             if (sql.includes('FROM pastes WHERE id = ?')) {
               const id = args[0] as string;
               const row = storage.get(id);
@@ -85,24 +88,24 @@ describe('createPaste', () => {
 
   it('creates a paste with expiration', async () => {
     const result = await createPaste(env, 'Hello world', '1d');
-    expect(result.id).toHaveLength(8);
-    expect(result.expiresAt).not.toBeNull();
-    expect(new Date(result.expiresAt!).getTime()).toBeGreaterThan(Date.now());
+    expect((result as any).id).toHaveLength(8);
+    expect((result as any).expiresAt).not.toBeNull();
+    expect(new Date((result as any).expiresAt!).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('creates a paste with never expiration', async () => {
     const result = await createPaste(env, 'Hello world', 'never');
-    expect(result.id).toHaveLength(8);
-    expect(result.expiresAt).toBeNull();
+    expect((result as any).id).toHaveLength(8);
+    expect((result as any).expiresAt).toBeNull();
   });
 
   it('stores HTML content as plain text', async () => {
     const htmlContent = '<script>alert("XSS")</script>';
     const result = await createPaste(env, htmlContent, '1h');
-    expect(result.id).toHaveLength(8);
+    expect((result as any).id).toHaveLength(8);
 
     // Verify the stored content is exactly the HTML string
-    const stored = db._storage.get(result.id);
+    const stored = db._storage.get((result as any).id);
     expect(stored?.content).toBe(htmlContent);
   });
 
@@ -115,6 +118,7 @@ describe('createPaste', () => {
     let insertCount = 0;
     const collisionDB = {
       prepare: vi.fn((sql: string) => ({
+        first: async () => ({ epoch: 1, status: 'PRIMARY', primary_db: 'D1' }),
         bind: (...args: unknown[]) => ({
           first: async () => null,
           run: async () => {
@@ -132,7 +136,7 @@ describe('createPaste', () => {
     } as unknown as D1Database;
 
     const result = await createPaste({ DB: collisionDB } as any, 'Retry content', '1d');
-    expect(result.id).toHaveLength(8);
+    expect((result as any).id).toHaveLength(8);
     expect(insertCount).toBe(2);
   });
 });
@@ -152,8 +156,8 @@ describe('getPaste', () => {
 
     expect('paste' in result).toBe(true);
     if ('paste' in result) {
-      expect(result.paste.content).toBe('Test content');
-      expect(result.paste.id).toBe(created.id);
+      expect((result as any).paste.content).toBe('Test content');
+      expect((result as any).paste.id).toBe(created.id);
     }
   });
 
@@ -161,7 +165,7 @@ describe('getPaste', () => {
     const result = await getPaste(env, 'nonExist');
     expect('error' in result).toBe(true);
     if ('error' in result) {
-      expect(result.status).toBe(404);
+      expect((result as any).status).toBe(404);
     }
   });
 
@@ -182,7 +186,7 @@ describe('getPaste', () => {
     const result = await getPaste(env, 'expired1');
     expect('error' in result).toBe(true);
     if ('error' in result) {
-      expect(result.status).toBe(410);
+      expect((result as any).status).toBe(410);
     }
   });
 
@@ -209,7 +213,7 @@ describe('getPaste', () => {
 
   it('returns content for never-expiring paste', async () => {
     const result = await createPaste(env, 'Forever content', 'never');
-    const fetched = await getPaste(env, result.id);
+    const fetched = await getPaste(env, (result as any).id);
 
     expect('paste' in fetched).toBe(true);
     if ('paste' in fetched) {
@@ -264,7 +268,7 @@ describe('password protection', () => {
     const result = await createPaste(env, 'Secret', '1d', 'password123');
     
     // getPaste should return 401
-    const getRes = await getPaste(env, result.id);
+    const getRes = await getPaste(env, (result as any).id);
     expect('error' in getRes).toBe(true);
     if ('error' in getRes) {
       expect(getRes.status).toBe(401);
@@ -275,7 +279,7 @@ describe('password protection', () => {
   it('unlocks protected paste with correct password', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
-    const unlockRes = await unlockPaste(env, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, (result as any).id, 'password123');
     expect('paste' in unlockRes).toBe(true);
     if ('paste' in unlockRes) {
       expect(unlockRes.paste.content).toBe('Secret Content');
@@ -285,7 +289,7 @@ describe('password protection', () => {
   it('fails to unlock with incorrect password', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
-    const unlockRes = await unlockPaste(env, result.id, 'wrongpassword');
+    const unlockRes = await unlockPaste(env, (result as any).id, 'wrongpassword');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(401);
@@ -295,7 +299,7 @@ describe('password protection', () => {
   it('fails to unlock if not password protected', async () => {
     const result = await createPaste(env, 'Public Content', '1d');
     
-    const unlockRes = await unlockPaste(env, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, (result as any).id, 'password123');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(400);
@@ -305,10 +309,10 @@ describe('password protection', () => {
   it('fails to unlock if expired', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
     
-    const row = db._storage.get(result.id)!;
-    db._storage.set(result.id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
+    const row = db._storage.get((result as any).id)!;
+    db._storage.set((result as any).id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
     
-    const unlockRes = await unlockPaste(env, result.id, 'password123');
+    const unlockRes = await unlockPaste(env, (result as any).id, 'password123');
     expect('error' in unlockRes).toBe(true);
     if ('error' in unlockRes) {
       expect(unlockRes.status).toBe(410);

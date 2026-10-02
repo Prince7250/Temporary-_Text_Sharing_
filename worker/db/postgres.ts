@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import type { PasteRow } from '../types';
+import { PasteRow, SystemState, EpochMismatchError } from '../types';
 import type { DatabaseAdapter } from './adapter';
 
 export class PostgresAdapter implements DatabaseAdapter {
@@ -15,8 +15,30 @@ export class PostgresAdapter implements DatabaseAdapter {
     }
   }
 
-  async insertPaste(paste: PasteRow): Promise<boolean> {
+  private async withFencedTransaction<T>(expectedEpoch: number, fn: (client: Client) => Promise<T>): Promise<T> {
     return this.withClient(async (client) => {
+      await client.query('BEGIN');
+      try {
+        const { rows } = await client.query(
+          `SELECT 1 FROM system_state WHERE id = 1 AND epoch = $1 AND status = 'PRIMARY' FOR SHARE`,
+          [expectedEpoch]
+        );
+        if (rows.length === 0) {
+          throw new EpochMismatchError(`Epoch mismatch or database is not PRIMARY. Expected epoch: ${expectedEpoch}`);
+        }
+
+        const result = await fn(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      }
+    });
+  }
+
+  async insertPaste(paste: PasteRow, expectedEpoch: number): Promise<boolean> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const result = await client.query(`
         INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -45,14 +67,14 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async deletePaste(id: string): Promise<void> {
-    return this.withClient(async (client) => {
+  async deletePaste(id: string, expectedEpoch: number): Promise<void> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       await client.query('DELETE FROM pastes WHERE id = $1', [id]);
     });
   }
 
-  async decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null> {
-    return this.withClient(async (client) => {
+  async decrementViewLimitGet(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const updateRes = await client.query<PasteRow>(`
         UPDATE pastes
         SET views_remaining = views_remaining - 1
@@ -66,8 +88,8 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null> {
-    return this.withClient(async (client) => {
+  async deleteAndReturnGet(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const deleteRes = await client.query<PasteRow>(`
         DELETE FROM pastes
         WHERE id = $1
@@ -80,8 +102,8 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null> {
-    return this.withClient(async (client) => {
+  async decrementViewLimitUnlock(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const updateRes = await client.query<PasteRow>(`
         UPDATE pastes
         SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
@@ -94,8 +116,8 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async deleteAndReturnUnlock(id: string, now: number): Promise<PasteRow | null> {
-    return this.withClient(async (client) => {
+  async deleteAndReturnUnlock(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const deleteRes = await client.query<PasteRow>(`
         DELETE FROM pastes
         WHERE id = $1
@@ -107,8 +129,8 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async cleanupExpired(now: number, batchSize: number): Promise<string[]> {
-    return this.withClient(async (client) => {
+  async cleanupExpired(now: number, batchSize: number, expectedEpoch: number): Promise<string[]> {
+    return this.withFencedTransaction(expectedEpoch, async (client) => {
       const result = await client.query<{ id: string }>(`
         DELETE FROM pastes
         WHERE id IN (

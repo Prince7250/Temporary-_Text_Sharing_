@@ -55,3 +55,10 @@ export interface SystemState {
   status: string;
   updated_at: number;
 }
+
+export class EpochMismatchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EpochMismatchError';
+  }
+}

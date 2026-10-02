@@ -23,7 +23,8 @@ describe('Reconciliation Service', () => {
 
     pgMock = {
       getPastesBatch: vi.fn().mockResolvedValue([]),
-      getPastesByIds: vi.fn().mockResolvedValue([])
+      getPastesByIds: vi.fn().mockResolvedValue([]),
+      getAuthorityState: vi.fn().mockResolvedValue({ epoch: 1, status: 'PRIMARY' })
     };
     (manager.getDatabase as any).mockReturnValue(pgMock);
 
@@ -49,7 +50,7 @@ describe('Reconciliation Service', () => {
 
     const stats = await runReconciliation(env);
     expect(stats.inserted).toBe(1);
-    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(p1);
+    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(p1, 1);
   });
 
   it('updates drifted row in D1 (stale UPDATE or missed UPDATE)', async () => {
@@ -61,7 +62,7 @@ describe('Reconciliation Service', () => {
 
     const stats = await runReconciliation(env);
     expect(stats.updated).toBe(1);
-    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(pgPaste);
+    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(pgPaste, 1);
   });
 
   it('deletes extra row in D1 (missed DELETE)', async () => {
@@ -76,7 +77,7 @@ describe('Reconciliation Service', () => {
 
     const stats = await runReconciliation(env);
     expect(stats.deleted).toBe(1);
-    expect(d1Mock.syncDeletePaste).toHaveBeenCalledWith('3', expect.any(Number));
+    expect(d1Mock.syncDeletePaste).toHaveBeenCalledWith('3', expect.any(Number), 1);
   });
 
   it('does nothing if row matches', async () => {
@@ -99,7 +100,7 @@ describe('Reconciliation Service', () => {
 
     const stats = await runReconciliation(env);
     expect(stats.inserted).toBe(1);
-    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(pgFinal);
+    expect(d1Mock.syncForceUpsert).toHaveBeenCalledWith(pgFinal, 1);
   });
 
   it('safely handles multi-batch pagination', async () => {
