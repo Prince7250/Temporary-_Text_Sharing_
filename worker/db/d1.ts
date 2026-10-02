@@ -1,0 +1,91 @@
+import type { PasteRow } from '../types';
+import type { DatabaseAdapter } from './adapter';
+
+export class D1Adapter implements DatabaseAdapter {
+  constructor(private db: D1Database) {}
+
+  async insertPaste(paste: PasteRow): Promise<boolean> {
+    const result = await this.db
+      .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(
+        paste.id, 
+        paste.content, 
+        paste.created_at, 
+        paste.expires_at, 
+        paste.password_hash, 
+        paste.password_salt, 
+        paste.max_views, 
+        paste.views_remaining
+      )
+      .run();
+    return !!(result.meta?.changes && result.meta.changes > 0);
+  }
+
+  async getPaste(id: string): Promise<PasteRow | null> {
+    const row = await this.db
+      .prepare('SELECT id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining FROM pastes WHERE id = ?')
+      .bind(id)
+      .first<PasteRow>();
+    return row || null;
+  }
+
+  async deletePaste(id: string): Promise<void> {
+    await this.db.prepare('DELETE FROM pastes WHERE id = ?').bind(id).run();
+  }
+
+  async decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null> {
+    const res = await this.db.prepare(`
+      UPDATE pastes 
+      SET views_remaining = views_remaining - 1
+      WHERE id = ? 
+        AND password_hash IS NULL
+        AND (expires_at IS NULL OR expires_at > ?)
+        AND views_remaining > 1
+      RETURNING id, content, created_at, expires_at, max_views, views_remaining
+    `).bind(id, now).all<PasteRow>();
+    return (res.results && res.results.length > 0) ? res.results[0] : null;
+  }
+
+  async deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null> {
+    const res = await this.db.prepare(`
+      DELETE FROM pastes 
+      WHERE id = ? 
+        AND password_hash IS NULL
+        AND (expires_at IS NULL OR expires_at > ?)
+        AND views_remaining = 1
+      RETURNING id, content, created_at, expires_at, max_views, views_remaining
+    `).bind(id, now).all<PasteRow>();
+    return (res.results && res.results.length > 0) ? res.results[0] : null;
+  }
+
+  async decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null> {
+    const res = await this.db.prepare(`
+      UPDATE pastes 
+      SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
+      WHERE id = ? 
+        AND (expires_at IS NULL OR expires_at > ?)
+        AND (views_remaining IS NULL OR views_remaining > 1)
+      RETURNING id, content, created_at, expires_at, max_views, views_remaining
+    `).bind(id, now).all<PasteRow>();
+    return (res.results && res.results.length > 0) ? res.results[0] : null;
+  }
+
+  async deleteAndReturnUnlock(id: string, now: number): Promise<PasteRow | null> {
+    const res = await this.db.prepare(`
+      DELETE FROM pastes
+      WHERE id = ?
+        AND (expires_at IS NULL OR expires_at > ?)
+        AND views_remaining = 1
+      RETURNING id, content, created_at, expires_at, max_views, views_remaining
+    `).bind(id, now).all<PasteRow>();
+    return (res.results && res.results.length > 0) ? res.results[0] : null;
+  }
+
+  async cleanupExpired(now: number, batchSize: number): Promise<number> {
+    const result = await this.db
+      .prepare('DELETE FROM pastes WHERE id IN (SELECT id FROM pastes WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT ?)')
+      .bind(now, batchSize)
+      .run();
+    return result.meta?.changes ?? 0;
+  }
+}

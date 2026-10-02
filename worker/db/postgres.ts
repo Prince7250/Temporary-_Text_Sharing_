@@ -1,0 +1,123 @@
+import { Client } from 'pg';
+import type { PasteRow } from '../types';
+import type { DatabaseAdapter } from './adapter';
+
+export class PostgresAdapter implements DatabaseAdapter {
+  constructor(private connectionString: string) {}
+
+  private async withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+    const client = new Client({ connectionString: this.connectionString });
+    await client.connect();
+    try {
+      return await fn(client);
+    } finally {
+      await client.end();
+    }
+  }
+
+  async insertPaste(paste: PasteRow): Promise<boolean> {
+    return this.withClient(async (client) => {
+      const result = await client.query(`
+        INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (id) DO NOTHING
+      `, [
+        paste.id, 
+        paste.content, 
+        paste.created_at, 
+        paste.expires_at, 
+        paste.password_hash, 
+        paste.password_salt, 
+        paste.max_views, 
+        paste.views_remaining
+      ]);
+      return result.rowCount !== null && result.rowCount > 0;
+    });
+  }
+
+  async getPaste(id: string): Promise<PasteRow | null> {
+    return this.withClient(async (client) => {
+      const { rows } = await client.query<PasteRow>(`
+        SELECT id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining 
+        FROM pastes WHERE id = $1
+      `, [id]);
+      return rows[0] || null;
+    });
+  }
+
+  async deletePaste(id: string): Promise<void> {
+    return this.withClient(async (client) => {
+      await client.query('DELETE FROM pastes WHERE id = $1', [id]);
+    });
+  }
+
+  async decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null> {
+    return this.withClient(async (client) => {
+      const updateRes = await client.query<PasteRow>(`
+        UPDATE pastes 
+        SET views_remaining = views_remaining - 1
+        WHERE id = $1 
+          AND password_hash IS NULL
+          AND (expires_at IS NULL OR expires_at > $2)
+          AND views_remaining > 1
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `, [id, now]);
+      return (updateRes.rows && updateRes.rows.length > 0) ? updateRes.rows[0] : null;
+    });
+  }
+
+  async deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null> {
+    return this.withClient(async (client) => {
+      const deleteRes = await client.query<PasteRow>(`
+        DELETE FROM pastes 
+        WHERE id = $1 
+          AND password_hash IS NULL
+          AND (expires_at IS NULL OR expires_at > $2)
+          AND views_remaining = 1
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `, [id, now]);
+      return (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+    });
+  }
+
+  async decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null> {
+    return this.withClient(async (client) => {
+      const updateRes = await client.query<PasteRow>(`
+        UPDATE pastes 
+        SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
+        WHERE id = $1 
+          AND (expires_at IS NULL OR expires_at > $2)
+          AND (views_remaining IS NULL OR views_remaining > 1)
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `, [id, now]);
+      return (updateRes.rows && updateRes.rows.length > 0) ? updateRes.rows[0] : null;
+    });
+  }
+
+  async deleteAndReturnUnlock(id: string, now: number): Promise<PasteRow | null> {
+    return this.withClient(async (client) => {
+      const deleteRes = await client.query<PasteRow>(`
+        DELETE FROM pastes
+        WHERE id = $1
+          AND (expires_at IS NULL OR expires_at > $2)
+          AND views_remaining = 1
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `, [id, now]);
+      return (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+    });
+  }
+
+  async cleanupExpired(now: number, batchSize: number): Promise<number> {
+    return this.withClient(async (client) => {
+      const result = await client.query(`
+        DELETE FROM pastes 
+        WHERE id IN (
+          SELECT id FROM pastes 
+          WHERE expires_at IS NOT NULL AND expires_at < $1 
+          LIMIT $2
+        )
+      `, [now, batchSize]);
+      return result.rowCount ?? 0;
+    });
+  }
+}

@@ -2,7 +2,7 @@ import { VALID_EXPIRATIONS, MAX_ID_RETRIES, CLEANUP_BATCH_SIZE } from '../config
 import { generateId } from './id-generator';
 import type { Env, PasteRow, GetPasteResponse } from '../types';
 import { hashPassword, comparePassword, encryptContent, decryptContent } from '../utils/crypto';
-import { Client } from 'pg';
+import { getDatabase } from '../db/manager';
 
 async function tryDecrypt(content: string, env: Env): Promise<string> {
   if (!content.startsWith('$v1$')) return content;
@@ -55,42 +55,22 @@ export async function createPaste(
   }
   const finalContent = shouldEncrypt ? await encryptContent(content, env.APP_ENCRYPTION_KEY!) : content;
 
-  // --- PostgreSQL Branch ---
-  if (env.HYPERDRIVE) {
-    const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
-    await client.connect();
-    try {
-      for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
-        const id = generateId();
-        const result = await client.query(`
-          INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-          ON CONFLICT (id) DO NOTHING
-        `, [id, finalContent, now, expiresAt, hash, salt, maxViews, viewsRemaining]);
+  const db = getDatabase(env);
 
-        if (result.rowCount && result.rowCount > 0) {
-          return {
-            id,
-            expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
-            maxViews,
-          };
-        }
-      }
-      throw new Error('Failed to generate unique ID after maximum retries.');
-    } finally {
-      await client.end();
-    }
-  }
-
-  // --- D1 Branch ---
   for (let attempt = 0; attempt < MAX_ID_RETRIES; attempt++) {
     const id = generateId();
-    const result = await env.DB
-      .prepare('INSERT OR IGNORE INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, finalContent, now, expiresAt, hash, salt, maxViews, viewsRemaining)
-      .run();
+    const inserted = await db.insertPaste({
+      id,
+      content: finalContent,
+      created_at: now,
+      expires_at: expiresAt,
+      password_hash: hash,
+      password_salt: salt,
+      max_views: maxViews,
+      views_remaining: viewsRemaining
+    });
 
-    if (result.meta?.changes && result.meta.changes > 0) {
+    if (inserted) {
       return {
         id,
         expiresAt: expiresAt !== null ? new Date(expiresAt * 1000).toISOString() : null,
@@ -108,71 +88,13 @@ export async function getPaste(
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const now = Math.floor(Date.now() / 1000);
 
-  // --- PostgreSQL Branch ---
-  if (env.HYPERDRIVE) {
-    const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
-    await client.connect();
-    try {
-      const { rows } = await client.query<PasteRow>(`
-        SELECT id, content, created_at, expires_at, password_hash, max_views, views_remaining 
-        FROM pastes WHERE id = $1
-      `, [id]);
-      
-      const row = rows[0];
-      if (!row) return { error: 'Paste not found.', status: 404 };
-      if (row.expires_at !== null && now >= row.expires_at) {
-        await client.query('DELETE FROM pastes WHERE id = $1', [id]);
-        return { error: 'This paste has expired.', status: 410 };
-      }
-      if (row.password_hash !== null) return { error: 'PASSWORD_REQUIRED', status: 401 };
+  const db = getDatabase(env);
 
-      if (row.views_remaining === null) {
-        return buildDecryptedResponse(row, env);
-      }
-
-      if (row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
-
-      let updateRes;
-      if (row.views_remaining === 1) {
-        updateRes = await client.query<PasteRow>(`
-          DELETE FROM pastes
-          WHERE id = $1
-            AND password_hash IS NULL
-            AND (expires_at IS NULL OR expires_at > $2)
-            AND views_remaining = 1
-          RETURNING id, content, created_at, expires_at, max_views, views_remaining
-        `, [id, now]);
-      } else {
-        updateRes = await client.query<PasteRow>(`
-          UPDATE pastes 
-          SET views_remaining = views_remaining - 1
-          WHERE id = $1 
-            AND password_hash IS NULL
-            AND (expires_at IS NULL OR expires_at > $2)
-            AND views_remaining > 1
-          RETURNING id, content, created_at, expires_at, max_views, views_remaining
-        `, [id, now]);
-      }
-
-      if (updateRes.rows && updateRes.rows.length > 0) {
-        return buildDecryptedResponse(updateRes.rows[0], env);
-      }
-
-      return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
-    } finally {
-      await client.end();
-    }
-  }
-
-  // --- D1 Branch ---
-  const row = await env.DB
-    .prepare('SELECT id, content, created_at, expires_at, password_hash, max_views, views_remaining FROM pastes WHERE id = ?')
-    .bind(id)
-    .first<PasteRow>();
+  const row = await db.getPaste(id);
 
   if (!row) return { error: 'Paste not found.', status: 404 };
   if (row.expires_at !== null && now >= row.expires_at) {
-    await env.DB.prepare('DELETE FROM pastes WHERE id = ?').bind(id).run();
+    await db.deletePaste(id);
     return { error: 'This paste has expired.', status: 410 };
   }
   if (row.password_hash !== null) return { error: 'PASSWORD_REQUIRED', status: 401 };
@@ -183,32 +105,15 @@ export async function getPaste(
 
   if (row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
 
-  let results;
+  let updatedRow: PasteRow | null;
   if (row.views_remaining === 1) {
-    const res = await env.DB.prepare(`
-      DELETE FROM pastes 
-      WHERE id = ? 
-        AND password_hash IS NULL
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND views_remaining = 1
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now).all<PasteRow>();
-    results = res.results;
+    updatedRow = await db.deleteAndReturnGet(id, now);
   } else {
-    const res = await env.DB.prepare(`
-      UPDATE pastes 
-      SET views_remaining = views_remaining - 1
-      WHERE id = ? 
-        AND password_hash IS NULL
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND views_remaining > 1
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now).all<PasteRow>();
-    results = res.results;
+    updatedRow = await db.decrementViewLimitGet(id, now);
   }
 
-  if (results && results.length > 0) {
-    return buildDecryptedResponse(results[0], env);
+  if (updatedRow) {
+    return buildDecryptedResponse(updatedRow, env);
   }
 
   return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -221,68 +126,13 @@ export async function unlockPaste(
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const now = Math.floor(Date.now() / 1000);
 
-  // --- PostgreSQL Branch ---
-  if (env.HYPERDRIVE) {
-    const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
-    await client.connect();
-    try {
-      const { rows } = await client.query<PasteRow>(`
-        SELECT id, expires_at, password_hash, password_salt, views_remaining 
-        FROM pastes WHERE id = $1
-      `, [id]);
-      
-      const row = rows[0];
-      if (!row) return { error: 'Paste not found.', status: 404 };
-      if (row.expires_at !== null && now >= row.expires_at) {
-        await client.query('DELETE FROM pastes WHERE id = $1', [id]);
-        return { error: 'This paste has expired.', status: 410 };
-      }
-      if (row.views_remaining !== null && row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
-      if (row.password_hash === null || row.password_salt === null) return { error: 'Paste is not password protected.', status: 400 };
-      if (!password) return { error: 'Incorrect password.', status: 401 };
+  const db = getDatabase(env);
 
-      const isValid = await comparePassword(password, row.password_hash, row.password_salt);
-      if (!isValid) return { error: 'Incorrect password.', status: 401 };
-
-      let updateRes;
-      if (row.views_remaining === 1) {
-        updateRes = await client.query<PasteRow>(`
-          DELETE FROM pastes
-          WHERE id = $1
-            AND (expires_at IS NULL OR expires_at > $2)
-            AND views_remaining = 1
-          RETURNING id, content, created_at, expires_at, max_views, views_remaining
-        `, [id, now]);
-      } else {
-        updateRes = await client.query<PasteRow>(`
-          UPDATE pastes 
-          SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
-          WHERE id = $1 
-            AND (expires_at IS NULL OR expires_at > $2)
-            AND (views_remaining IS NULL OR views_remaining > 1)
-          RETURNING id, content, created_at, expires_at, max_views, views_remaining
-        `, [id, now]);
-      }
-
-      if (!updateRes.rows || updateRes.rows.length === 0) {
-        return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
-      }
-      
-      return buildDecryptedResponse(updateRes.rows[0], env);
-    } finally {
-      await client.end();
-    }
-  }
-
-  // --- D1 Branch ---
-  const row = await env.DB
-    .prepare('SELECT id, expires_at, password_hash, password_salt, views_remaining FROM pastes WHERE id = ?')
-    .bind(id)
-    .first<PasteRow>();
+  const row = await db.getPaste(id);
 
   if (!row) return { error: 'Paste not found.', status: 404 };
   if (row.expires_at !== null && now >= row.expires_at) {
-    await env.DB.prepare('DELETE FROM pastes WHERE id = ?').bind(id).run();
+    await db.deletePaste(id);
     return { error: 'This paste has expired.', status: 410 };
   }
   if (row.views_remaining !== null && row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -292,62 +142,22 @@ export async function unlockPaste(
   const isValid = await comparePassword(password, row.password_hash, row.password_salt);
   if (!isValid) return { error: 'Incorrect password.', status: 401 };
 
-  let results;
+  let updatedRow: PasteRow | null;
   if (row.views_remaining === 1) {
-    const res = await env.DB.prepare(`
-      DELETE FROM pastes
-      WHERE id = ?
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND views_remaining = 1
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now).all<PasteRow>();
-    results = res.results;
+    updatedRow = await db.deleteAndReturnUnlock(id, now);
   } else {
-    const res = await env.DB.prepare(`
-      UPDATE pastes 
-      SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END
-      WHERE id = ? 
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND (views_remaining IS NULL OR views_remaining > 1)
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now).all<PasteRow>();
-    results = res.results;
+    updatedRow = await db.decrementViewLimitUnlock(id, now);
   }
 
-  if (!results || results.length === 0) {
+  if (!updatedRow) {
     return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }
   
-  return buildDecryptedResponse(results[0], env);
+  return buildDecryptedResponse(updatedRow, env);
 }
 
 export async function cleanupExpired(env: Env): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
-
-  // --- PostgreSQL Branch ---
-  if (env.HYPERDRIVE) {
-    const client = new Client({ connectionString: env.HYPERDRIVE.connectionString });
-    await client.connect();
-    try {
-      const result = await client.query(`
-        DELETE FROM pastes 
-        WHERE id IN (
-          SELECT id FROM pastes 
-          WHERE expires_at IS NOT NULL AND expires_at < $1 
-          LIMIT $2
-        )
-      `, [now, CLEANUP_BATCH_SIZE]);
-      return result.rowCount ?? 0;
-    } finally {
-      await client.end();
-    }
-  }
-
-  // --- D1 Branch ---
-  const result = await env.DB
-    .prepare('DELETE FROM pastes WHERE id IN (SELECT id FROM pastes WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT ?)')
-    .bind(now, CLEANUP_BATCH_SIZE)
-    .run();
-
-  return result.meta?.changes ?? 0;
+  const db = getDatabase(env);
+  return await db.cleanupExpired(now, CLEANUP_BATCH_SIZE);
 }

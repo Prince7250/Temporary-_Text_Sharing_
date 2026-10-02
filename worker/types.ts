@@ -4,6 +4,7 @@ export interface Env {
   LOAD_TEST_BYPASS_TOKEN?: string;
   HYPERDRIVE?: Hyperdrive;
   APP_ENCRYPTION_KEY?: string;
+  ENVIRONMENT?: string;
 }
 
 export interface PasteRow {

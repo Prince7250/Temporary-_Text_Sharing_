@@ -1,0 +1,43 @@
+import type { PasteRow } from '../types';
+
+export interface DatabaseAdapter {
+  /**
+   * Inserts a new paste. Returns true if inserted, false if a conflict occurred.
+   */
+  insertPaste(paste: PasteRow): Promise<boolean>;
+
+  /**
+   * Reads a paste by ID without modifying it.
+   */
+  getPaste(id: string): Promise<PasteRow | null>;
+
+  /**
+   * Unconditionally deletes a paste by ID.
+   */
+  deletePaste(id: string): Promise<void>;
+
+  /**
+   * Atomically decrements view limit for getPaste (must have no password).
+   */
+  decrementViewLimitGet(id: string, now: number): Promise<PasteRow | null>;
+
+  /**
+   * Atomically deletes and returns the paste for getPaste when views = 1 (must have no password).
+   */
+  deleteAndReturnGet(id: string, now: number): Promise<PasteRow | null>;
+
+  /**
+   * Atomically decrements view limit for unlockPaste.
+   */
+  decrementViewLimitUnlock(id: string, now: number): Promise<PasteRow | null>;
+
+  /**
+   * Atomically deletes and returns the paste for unlockPaste when views = 1.
+   */
+  deleteAndReturnUnlock(id: string, now: number): Promise<PasteRow | null>;
+
+  /**
+   * Deletes expired pastes up to batchSize. Returns number of rows deleted.
+   */
+  cleanupExpired(now: number, batchSize: number): Promise<number>;
+}
