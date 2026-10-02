@@ -548,8 +548,8 @@ describe('view limits and concurrency', () => {
 
 
 describe('Encryption Boundaries', () => {
-  let db;
-  let env;
+  let db: any;
+  let env: import('../types').Env;
 
   beforeEach(() => {
     db = createMockDB();
@@ -568,7 +568,7 @@ describe('Encryption Boundaries', () => {
     expect(rawRow.content.startsWith('$v1$')).toBe(true);
     expect(rawRow.content.length).toBeGreaterThan(1048576);
 
-    const retrieved = await getPaste(env, paste.id);
+    const retrieved = (await getPaste(env, paste.id)) as any;
     expect('paste' in retrieved).toBe(true);
     expect(retrieved.paste.content).toBe(hugeContent);
   });
@@ -582,7 +582,7 @@ describe('Encryption Boundaries', () => {
     parts[3] = parts[3].substring(0, parts[3].length - 4) + 'AAAA';
     rawRow.content = parts.join('$');
 
-    const retrieved = await getPaste(env, paste.id);
+    const retrieved = (await getPaste(env, paste.id)) as any;
     expect('error' in retrieved).toBe(true);
     expect(retrieved.status).toBe(500);
     expect(retrieved.error).toContain('Failed to decrypt');
@@ -600,7 +600,7 @@ describe('Encryption Boundaries', () => {
       views_remaining: null
     });
 
-    const retrieved = await getPaste(env, 'legacy12');
+    const retrieved = (await getPaste(env, 'legacy12')) as any;
     expect('paste' in retrieved).toBe(true);
     expect(retrieved.paste.content).toBe('This is an old plaintext paste');
     
