@@ -46,10 +46,18 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async deletePaste(id: string, expectedEpoch: number): Promise<void> {
-    const result = await this.db.prepare(`
-      DELETE FROM pastes WHERE id = ? AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
-    `).bind(id, expectedEpoch).run();
-    await this.checkFencedResult(result.meta?.changes, expectedEpoch);
+    const now = Math.floor(Date.now() / 1000);
+    const results = await this.db.batch([
+      this.db.prepare(`
+        INSERT INTO sync_tombstones (id, deleted_at, epoch)
+        SELECT id, ?, ? FROM pastes
+        WHERE id = ? AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+      `).bind(now, expectedEpoch, id, expectedEpoch),
+      this.db.prepare(`
+        DELETE FROM pastes WHERE id = ? AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+      `).bind(id, expectedEpoch)
+    ]);
+    await this.checkFencedResult(results[1].meta?.changes, expectedEpoch);
   }
 
   async decrementViewLimitGet(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
@@ -69,16 +77,27 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async deleteAndReturnGet(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
-    const res = await this.db.prepare(`
-      DELETE FROM pastes
-      WHERE id = ?
-        AND password_hash IS NULL
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND views_remaining = 1
-        AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now, expectedEpoch).all<PasteRow>();
-    const returned = (res.results && res.results.length > 0) ? res.results[0] : null;
+    const results = await this.db.batch<PasteRow>([
+      this.db.prepare(`
+        INSERT INTO sync_tombstones (id, deleted_at, epoch)
+        SELECT id, ?, ? FROM pastes
+        WHERE id = ?
+          AND password_hash IS NULL
+          AND (expires_at IS NULL OR expires_at > ?)
+          AND views_remaining = 1
+          AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+      `).bind(now, expectedEpoch, id, now, expectedEpoch),
+      this.db.prepare(`
+        DELETE FROM pastes
+        WHERE id = ?
+          AND password_hash IS NULL
+          AND (expires_at IS NULL OR expires_at > ?)
+          AND views_remaining = 1
+          AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `).bind(id, now, expectedEpoch)
+    ]);
+    const returned = (results[1].results && results[1].results.length > 0) ? results[1].results[0] : null;
     if (!returned) await this.checkFencedResult(0, expectedEpoch);
     return returned;
   }
@@ -99,15 +118,25 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async deleteAndReturnUnlock(id: string, now: number, expectedEpoch: number): Promise<PasteRow | null> {
-    const res = await this.db.prepare(`
-      DELETE FROM pastes
-      WHERE id = ?
-        AND (expires_at IS NULL OR expires_at > ?)
-        AND views_remaining = 1
-        AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
-      RETURNING id, content, created_at, expires_at, max_views, views_remaining
-    `).bind(id, now, expectedEpoch).all<PasteRow>();
-    const returned = (res.results && res.results.length > 0) ? res.results[0] : null;
+    const results = await this.db.batch<PasteRow>([
+      this.db.prepare(`
+        INSERT INTO sync_tombstones (id, deleted_at, epoch)
+        SELECT id, ?, ? FROM pastes
+        WHERE id = ?
+          AND (expires_at IS NULL OR expires_at > ?)
+          AND views_remaining = 1
+          AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+      `).bind(now, expectedEpoch, id, now, expectedEpoch),
+      this.db.prepare(`
+        DELETE FROM pastes
+        WHERE id = ?
+          AND (expires_at IS NULL OR expires_at > ?)
+          AND views_remaining = 1
+          AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
+        RETURNING id, content, created_at, expires_at, max_views, views_remaining
+      `).bind(id, now, expectedEpoch)
+    ]);
+    const returned = (results[1].results && results[1].results.length > 0) ? results[1].results[0] : null;
     if (!returned) await this.checkFencedResult(0, expectedEpoch);
     return returned;
   }
@@ -217,6 +246,16 @@ export class D1Adapter implements DatabaseAdapter {
       DELETE FROM pastes WHERE id = ?
         AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'STANDBY') = ?
     `).bind(id, expectedEpoch).run();
+  }
+
+  async getTombstonesBatch(lastId: string, limit: number): Promise<{id: string, deleted_at: number, epoch: number | null}[]> {
+    const res = await this.db.prepare(`
+      SELECT id, deleted_at, epoch FROM sync_tombstones
+      WHERE id > ?
+      ORDER BY id ASC
+      LIMIT ?
+    `).bind(lastId, limit).all<{id: string, deleted_at: number, epoch: number | null}>();
+    return res.results || [];
   }
 
   async getAuthorityState(): Promise<SystemState | null> {

@@ -16,7 +16,7 @@ describe('Authority State & Fencing Model', () => {
     await expect(pgAdapter.insertPaste({} as any, 1)).rejects.toThrow(EpochMismatchError);
 
     expect(mockQuery).toHaveBeenCalledWith('BEGIN');
-    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('FOR SHARE'), [1]);
+    expect(mockQuery).toHaveBeenCalledWith(expect.stringContaining('FOR SHARE'), [1, 'PRIMARY']);
     expect(mockQuery).toHaveBeenCalledWith('ROLLBACK');
     expect(mockQuery).not.toHaveBeenCalledWith(expect.stringContaining('INSERT INTO pastes'));
   });
@@ -61,6 +61,7 @@ describe('Authority State & Fencing Model', () => {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
       run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }), // 0 rows affected
+      batch: vi.fn().mockResolvedValue([{ meta: { changes: 0 } }, { meta: { changes: 0 } }]),
       first: vi.fn().mockResolvedValue({ epoch: 2, status: 'PRIMARY' }) // getAuthorityState returns 2
     };
     const d1Adapter = new D1Adapter(dbMock as any);
@@ -72,7 +73,8 @@ describe('Authority State & Fencing Model', () => {
     const dbMock = {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
-      run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }) // 1 row affected
+      run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), // 1 row affected
+      batch: vi.fn().mockResolvedValue([{ meta: { changes: 1 } }, { meta: { changes: 1 } }])
     };
     const d1Adapter = new D1Adapter(dbMock as any);
 

@@ -5,9 +5,23 @@ function createMockDB() {
   const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; max_views: number | null; views_remaining: number | null; }>();
 
   const mockDB = {
+    batch: vi.fn(async (statements: any[]) => {
+      const results = [];
+      for (const stmt of statements) {
+        if (stmt.sql && stmt.sql.includes('INSERT INTO sync_tombstones')) {
+          results.push({ meta: { changes: 1 }, results: [] });
+          continue;
+        }
+        if (stmt.all) results.push(await stmt.all());
+        else if (stmt.run) results.push(await stmt.run());
+        else results.push(null);
+      }
+      return results;
+    }),
     prepare: vi.fn((sql: string) => {
       return {
         first: async () => { if (sql.includes('FROM system_state')) return { epoch: 1, status: 'PRIMARY', primary_db: 'D1' }; return null; }, bind: (...args: unknown[]) => ({
+          sql,
           first: async <T>(): Promise<T | null> => {
             if (sql.includes('FROM system_state')) {
               return { epoch: 1, status: 'PRIMARY', primary_db: 'D1' } as unknown as T;

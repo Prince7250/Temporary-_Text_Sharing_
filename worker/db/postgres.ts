@@ -15,16 +15,16 @@ export class PostgresAdapter implements DatabaseAdapter {
     }
   }
 
-  private async withFencedTransaction<T>(expectedEpoch: number, fn: (client: Client) => Promise<T>): Promise<T> {
+  private async withFencedTransaction<T>(expectedEpoch: number, fn: (client: Client) => Promise<T>, expectedStatus: string = 'PRIMARY'): Promise<T> {
     return this.withClient(async (client) => {
       await client.query('BEGIN');
       try {
         const { rows } = await client.query(
-          `SELECT 1 FROM system_state WHERE id = 1 AND epoch = $1 AND status = 'PRIMARY' FOR SHARE`,
-          [expectedEpoch]
+          `SELECT 1 FROM system_state WHERE id = 1 AND epoch = $1 AND status = $2 FOR SHARE`,
+          [expectedEpoch, expectedStatus]
         );
         if (rows.length === 0) {
-          throw new EpochMismatchError(`Epoch mismatch or database is not PRIMARY. Expected epoch: ${expectedEpoch}`);
+          throw new EpochMismatchError(`Epoch mismatch or database is not ${expectedStatus}. Expected epoch: ${expectedEpoch}`);
         }
 
         const result = await fn(client);
@@ -186,5 +186,32 @@ export class PostgresAdapter implements DatabaseAdapter {
 
       return result.rows[0] ? (result.rows[0] as SystemState) : null;
     });
+  }
+
+  async syncForceUpsert(paste: PasteRow, expectedEpoch: number): Promise<void> {
+    await this.withFencedTransaction(expectedEpoch, async (client) => {
+      await client.query(`
+        INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (id) DO UPDATE SET
+          content = EXCLUDED.content,
+          created_at = EXCLUDED.created_at,
+          expires_at = EXCLUDED.expires_at,
+          password_hash = EXCLUDED.password_hash,
+          password_salt = EXCLUDED.password_salt,
+          max_views = EXCLUDED.max_views,
+          views_remaining = EXCLUDED.views_remaining
+      `, [
+        paste.id, paste.content, paste.created_at, paste.expires_at,
+        paste.password_hash, paste.password_salt, paste.max_views, paste.views_remaining
+      ]);
+    }, 'STANDBY'); // MUST be STANDBY to run reverse sync!
+  }
+
+  async syncDeletePaste(id: string, deletedAt: number, expectedEpoch: number): Promise<void> {
+    await this.withFencedTransaction(expectedEpoch, async (client) => {
+      // Deletes the paste if it exists. Idempotent.
+      await client.query(`DELETE FROM pastes WHERE id = $1`, [id]);
+    }, 'STANDBY');
   }
 }

@@ -60,4 +60,19 @@ export interface DatabaseAdapter {
    * Phase 4A: Atomically advances the epoch if and only if expectedEpoch matches current.
    */
   advanceEpoch(expectedEpoch: number, newPrimary: string, newStatus: string): Promise<SystemState | null>;
+
+  /**
+   * Phase 4D: Reverse Synchronization Upsert (D1 -> PG).
+   */
+  syncForceUpsert?(paste: PasteRow, expectedEpoch: number): Promise<void>;
+
+  /**
+   * Phase 4D: Reverse Synchronization Delete (D1 -> PG).
+   */
+  syncDeletePaste?(id: string, deletedAt: number, expectedEpoch: number): Promise<void>;
+
+  /**
+   * Phase 4D: Fetch tombstones for synchronization.
+   */
+  getTombstonesBatch?(lastId: string, limit: number): Promise<{id: string, deleted_at: number, epoch: number | null}[]>;
 }
