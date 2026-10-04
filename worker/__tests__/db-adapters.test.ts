@@ -69,5 +69,24 @@ describe('Database Abstraction Layer', () => {
       expect(typeof db.deleteAndReturnUnlock).toBe('function');
       expect(typeof db.cleanupExpired).toBe('function');
     });
+
+    it('1. PG authoritative delete creates tombstone', async () => {
+      const db = new PostgresAdapter('postgres://fake');
+      let capturedQueries: string[] = [];
+      // Mock withFencedTransaction to just run the callback
+      vi.spyOn(db as any, 'withFencedTransaction').mockImplementation(async (epoch, fn) => {
+        const mockClient = {
+          query: vi.fn().mockImplementation((q) => {
+            capturedQueries.push(q);
+            return Promise.resolve({ rows: [{ id: 'test' }], rowCount: 1 });
+          })
+        };
+        return fn(mockClient);
+      });
+
+      await db.deletePaste('test', 2);
+      expect(capturedQueries.some(q => q.includes('INSERT INTO sync_tombstones'))).toBe(true);
+      expect(capturedQueries.some(q => q.includes('DELETE FROM pastes'))).toBe(true);
+    });
   });
 });

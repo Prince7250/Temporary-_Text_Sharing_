@@ -227,7 +227,7 @@ export class PostgresAdapter implements DatabaseAdapter {
 
   async syncDeletePaste(id: string, deletedAt: number, expectedEpoch: number): Promise<void> {
     await this.withFencedTransaction(expectedEpoch, async (client) => {
-      // Deletes the paste if it exists. Idempotent.
+      await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [id, deletedAt, expectedEpoch]);
       await client.query(`DELETE FROM pastes WHERE id = $1`, [id]);
     }, 'STANDBY');
   }

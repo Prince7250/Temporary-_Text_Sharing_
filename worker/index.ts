@@ -19,6 +19,11 @@ export default {
         return handleCreatePaste(request, env);
       }
 
+      if (pathname === '/api/dr/counts') {
+        const { handleDrCounts } = await import('./routes/dr-counts');
+        return handleDrCounts(request, env);
+      }
+
       const unlockMatch = pathname.match(/^\/api\/pastes\/([^/]+)\/unlock$/);
       if (unlockMatch && request.method === 'POST') {
         return handleUnlockPaste(unlockMatch[1], request, env);
@@ -139,7 +144,7 @@ export default {
             }
             break;
           case 'DELETE':
-            await d1Adapter.syncDeletePaste(event.pasteId, event.timestamp, event.epoch);
+            await d1Adapter.syncDeletePaste(event.pasteId, Math.floor(event.timestamp / 1000), event.epoch);
             break;
           default:
             console.warn(`[sync] Unknown operation: ${event.operation}`);
