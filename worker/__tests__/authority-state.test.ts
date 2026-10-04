@@ -81,24 +81,38 @@ describe('Authority State & Fencing Model', () => {
     await expect(d1Adapter.deletePaste('test', 2)).resolves.not.toThrow();
   });
 
-  it('F. Queue stale epoch must be rejected (D1 STANDBY)', async () => {
+  it('F. Queue fenced epoch must throw (D1 adapter)', async () => {
     const dbMock = {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
-      run: vi.fn().mockResolvedValue({ meta: { changes: 0 } })
+      run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }),
     };
     const d1Adapter = new D1Adapter(dbMock as any);
+    // Mock getAuthorityState to return epoch 2 (fencing failure)
+    vi.spyOn(d1Adapter, 'getAuthorityState').mockResolvedValue({ epoch: 2, status: 'PRIMARY', id: 1, primary_db: 'POSTGRES', updated_at: 0 });
 
-    // The query string itself must enforce STANDBY and expectedEpoch
-    await d1Adapter.syncCreatePaste({ id: 'test' } as any, 1);
+    await expect(d1Adapter.syncCreatePaste({ id: 'test' } as any, 1)).rejects.toThrow(/Fenced:/);
     expect(dbMock.prepare).toHaveBeenCalledWith(expect.stringContaining("status = 'STANDBY'"));
+  });
+
+  it('F2. Queue idempotent duplicate must not throw', async () => {
+    const dbMock = {
+      prepare: vi.fn().mockReturnThis(),
+      bind: vi.fn().mockReturnThis(),
+      run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }), // 0 rows inserted because it already exists
+    };
+    const d1Adapter = new D1Adapter(dbMock as any);
+    // Mock getAuthorityState to return the EXPECTED correct state (idempotency case)
+    vi.spyOn(d1Adapter, 'getAuthorityState').mockResolvedValue({ epoch: 1, status: 'STANDBY', id: 1, primary_db: 'POSTGRES', updated_at: 0 });
+
+    await expect(d1Adapter.syncCreatePaste({ id: 'test' } as any, 1)).resolves.not.toThrow();
   });
 
   it('G. Queue correct epoch is accepted', async () => {
     const dbMock = {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
-      run: vi.fn()
+      run: vi.fn().mockResolvedValue({ meta: { changes: 1 } })
     };
     const d1Adapter = new D1Adapter(dbMock as any);
 
@@ -110,7 +124,7 @@ describe('Authority State & Fencing Model', () => {
     const dbMock = {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
-      run: vi.fn()
+      run: vi.fn().mockResolvedValue({ meta: { changes: 1 } })
     };
     const d1Adapter = new D1Adapter(dbMock as any);
 

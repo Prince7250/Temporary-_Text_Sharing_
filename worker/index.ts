@@ -106,6 +106,27 @@ export default {
           continue;
         }
 
+        // --- STAGE 1: Explicit Authority State Validation ---
+        const d1State = await d1Adapter.getAuthorityState();
+        if (!d1State) {
+          throw new Error(`[sync] D1 authority state unavailable`);
+        }
+
+        if (event.epoch < d1State.epoch) {
+          console.warn(`[sync] Dropping stale event (epoch ${event.epoch} < local ${d1State.epoch})`);
+          message.ack();
+          continue;
+        }
+
+        if (event.epoch > d1State.epoch) {
+          throw new Error(`[sync] D1 lagging behind producer (epoch ${event.epoch} > local ${d1State.epoch})`);
+        }
+
+        if (d1State.status !== 'STANDBY') {
+          throw new Error(`[sync] Configuration conflict: D1 is at epoch ${d1State.epoch} but status is '${d1State.status}' (expected 'STANDBY')`);
+        }
+        // ----------------------------------------------------
+
         switch (event.operation) {
           case 'CREATE':
             if (event.payload) {
