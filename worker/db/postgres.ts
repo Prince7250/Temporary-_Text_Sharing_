@@ -69,6 +69,8 @@ export class PostgresAdapter implements DatabaseAdapter {
 
   async deletePaste(id: string, expectedEpoch: number): Promise<void> {
     return this.withFencedTransaction(expectedEpoch, async (client) => {
+      const now = Math.floor(Date.now() / 1000);
+      await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [id, now, expectedEpoch]);
       await client.query('DELETE FROM pastes WHERE id = $1', [id]);
     });
   }
@@ -98,7 +100,11 @@ export class PostgresAdapter implements DatabaseAdapter {
           AND views_remaining = 1
         RETURNING id, content, created_at, expires_at, max_views, views_remaining
       `, [id, now]);
-      return (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+      const row = (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+      if (row) {
+        await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [id, Math.floor(Date.now()/1000), expectedEpoch]);
+      }
+      return row;
     });
   }
 
@@ -125,7 +131,11 @@ export class PostgresAdapter implements DatabaseAdapter {
           AND views_remaining = 1
         RETURNING id, content, created_at, expires_at, max_views, views_remaining
       `, [id, now]);
-      return (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+      const row = (deleteRes.rows && deleteRes.rows.length > 0) ? deleteRes.rows[0] : null;
+      if (row) {
+        await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [id, Math.floor(Date.now()/1000), expectedEpoch]);
+      }
+      return row;
     });
   }
 
@@ -140,7 +150,14 @@ export class PostgresAdapter implements DatabaseAdapter {
         )
         RETURNING id
       `, [now, batchSize]);
-      return result.rows.map(r => r.id);
+      const deletedIds = result.rows.map(r => r.id);
+      if (deletedIds.length > 0) {
+        // Insert tombstones for all deleted pastes
+        const values = deletedIds.map((_, i) => `($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`).join(', ');
+        const args = deletedIds.flatMap(id => [id, Math.floor(Date.now() / 1000), expectedEpoch]);
+        await client.query(`INSERT INTO sync_tombstones (id, deleted_at, epoch) VALUES ${values} ON CONFLICT (id) DO NOTHING`, args);
+      }
+      return deletedIds;
     });
   }
 
