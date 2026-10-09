@@ -39,30 +39,25 @@ GRANT SELECT ON pastes TO txtli_read_only;
 GRANT SELECT ON sync_tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. Establish RLS Table Policies (Instead of BYPASSRLS)
--- Because 'pastes' has Row Level Security enabled, the txtli_read_only role will see 0 rows by default.
--- Creating this specific SELECT policy strictly whitelists visibility without granting broad superuser-like bypass flags.
+-- 5. Establish RLS Table Policies 
+-- Check if the policy exists before running this statement!
+-- Note: This grants ROW visibility. Column restrictions (e.g. ignoring password_hash) 
+-- are enforced by the application-layer verifier, not the database layer.
 CREATE POLICY txtli_read_only_select ON pastes FOR SELECT TO txtli_read_only USING (true);
 ```
 
 ## 3. Verify Effective Privileges
-The administrator should verify the effective privileges before handing off the credentials:
+The administrator should verify the effective privileges before handing off the credentials. Do not use `SET ROLE` inside the Superuser SQL editor as failures can leave the session downgraded.
 
-```sql
--- Check role attributes (should be login=true, bypassrls=false, inherit=false, superuser=false)
-SELECT rolname, rolsuper, rolinherit, rolcanlogin, rolbypassrls 
-FROM pg_roles WHERE rolname = 'txtli_read_only';
+Instead, execute the safe local validation script in your authorized terminal using the exact read-only credentials:
 
--- Check table permissions (should show exactly and only 'SELECT' privileges)
-SELECT table_name, privilege_type 
-FROM information_schema.role_table_grants 
-WHERE grantee = 'txtli_read_only' AND table_name IN ('pastes', 'sync_tombstones', 'system_state');
-
--- Verify write access actively fails (should raise permission denied)
-SET ROLE txtli_read_only;
-INSERT INTO system_state (id, epoch, primary_db, status) VALUES (999, 1, 'TEST', 'STANDBY');
-RESET ROLE;
+*(Windows PowerShell)*
+```powershell
+$env:PG_RO_URL="postgresql://txtli_read_only:<PASSWORD>@db.mrdbfqqwzvnbfyivmbmh.supabase.co:5432/postgres"
+npx tsx scripts/dr/test-ro-visibility.ts
 ```
+
+If the row counts return values greater than 0, the RLS policy is successfully engaged.
 
 ## 4. Securely Provisioning the `HYPERDRIVE_RO` Binding
 **CRITICAL SECURITY REQUIREMENT:** Do not use `wrangler hyperdrive create --connection-string="..."` in the local terminal. Command-line flags are exposed to `process.argv` and can be captured by system monitoring daemons, shell histories, or crash dumps.
