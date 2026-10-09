@@ -12,16 +12,10 @@ It must be executed before approving any manual failover operation.
 
 ## Execution Steps
 
-### 1. Fetch Temporary Credentials
-To run `scripts/dr/verify-parity.ts`, you need the raw PostgreSQL connection string. Do **NOT** copy this to a local `.env` file or paste it in chat.
+### 1. Execute the Verifier via Wrapper Script
+Cloudflare Worker secrets are strictly write-only and cannot be extracted via the CLI. However, the production PostgreSQL connection is natively managed via the Cloudflare Hyperdrive binding.
 
-Use the Cloudflare Secrets command to temporarily pull the string into an environment variable in memory:
-```bash
-export SECURE_PG_URL=$(npx wrangler secret get PRODUCTION_PG_URL --plain)
-```
-
-### 2. Run the Verifier via Wrapper Script
-Because the D1 bindings require the Cloudflare environment, we cannot run `verify-parity.ts` directly via `node`. We must execute a temporary read-only wrapper script using the Wrangler D1 executor.
+By executing a temporary read-only wrapper script using the Wrangler `dev --remote` executor, the authorized operator can run the parity verifier securely inside the Cloudflare edge environment. This uses the existing `DB` and `HYPERDRIVE` bindings without ever printing or exposing the underlying credentials.
 
 Create a temporary script `temp-verify.ts`:
 ```typescript
@@ -30,27 +24,30 @@ import { verifyParity } from './scripts/dr/verify-parity';
 export default {
   async fetch(req: any, env: any) {
     if (!env.DB) throw new Error("Missing D1 Binding");
-    // Inject the SECURE_PG_URL from process environment
-    const pgUrl = process.env.SECURE_PG_URL;
-    if (!pgUrl) throw new Error("Missing PG Connection String");
+    if (!env.HYPERDRIVE) throw new Error("Missing Hyperdrive Binding");
     
+    // Natively injects the Hyperdrive connection string safely
+    const pgUrl = env.HYPERDRIVE.connectionString;
     const result = await verifyParity(env.DB, pgUrl);
     
     // Explicit non-zero exit simulation on failure
-    if (!result.success) throw new Error("PARITY FAILED");
+    if (!result.success) {
+      console.error("PARITY FAILED:", JSON.stringify(result.metrics));
+      return new Response("PARITY FAILED", { status: 500 });
+    }
     return new Response("PARITY SUCCESS");
   }
 }
 ```
 
-Run it locally against remote D1:
+Run it locally against the remote environment. `wrangler dev` creates a secure, authenticated proxy strictly bound to `localhost`. It is not publicly accessible.
 ```bash
 npx wrangler dev temp-verify.ts --remote
 # In a separate terminal:
 curl http://localhost:8787
 ```
 
-### 3. Review the Output
+### 2. Review the Output
 The verifier only runs `SELECT` statements and will not expose contents or passwords.
 Examine the logs printed by `wrangler dev`:
 - Look for `[Parity] Total Records: D1=N, PG=N`.
@@ -65,14 +62,13 @@ If there is any failure, `PARITY FAILED` or connection timeouts will be thrown.
 - **PostgreSQL Unavailable:** Check network routes. The script handles this gracefully and will reject the promise without crashing D1.
 - **Data Mismatch:** If `missingInPg > 0`, the outbox has not drained. Verify `DB_SYNC_QUEUE` metrics.
 
-### 5. Cleanup
-Purge the temporary credentials from memory and delete the scratch script:
+### 4. Cleanup
+Delete the scratch script:
 ```bash
-unset SECURE_PG_URL
 rm temp-verify.ts
 ```
 
-### 6. Sign-off
+### 5. Sign-off
 Record the verification timestamp and the specific Worker revision in your incident management system.
 Do not paste the raw script output if it accidentally captured any environment dump.
 **The Lead Engineer must formally approve the failover only if parity is 100% successful.**
