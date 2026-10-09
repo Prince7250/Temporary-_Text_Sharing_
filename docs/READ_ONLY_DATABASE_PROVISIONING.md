@@ -36,28 +36,27 @@ GRANT USAGE ON SCHEMA public TO txtli_read_only;
 
 -- 4. Explicitly grant SELECT exclusively on required tables
 GRANT SELECT ON pastes TO txtli_read_only;
-GRANT SELECT ON tombstones TO txtli_read_only;
+GRANT SELECT ON sync_tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. Bypass RLS (Row Level Security)
--- Supabase relies heavily on RLS. Without BYPASSRLS, the parity verifier will return 0 rows 
--- if RLS policies do not explicitly whitelist this new role. BYPASSRLS ensures the verifier 
--- can accurately compare the entire dataset while remaining structurally read-only.
-ALTER ROLE txtli_read_only BYPASSRLS;
+-- 5. Establish RLS Table Policies (Instead of BYPASSRLS)
+-- Because 'pastes' has Row Level Security enabled, the txtli_read_only role will see 0 rows by default.
+-- Creating this specific SELECT policy strictly whitelists visibility without granting broad superuser-like bypass flags.
+CREATE POLICY txtli_read_only_select ON pastes FOR SELECT TO txtli_read_only USING (true);
 ```
 
 ## 3. Verify Effective Privileges
 The administrator should verify the effective privileges before handing off the credentials:
 
 ```sql
--- Check role attributes (should be login=true, bypassrls=true, inherit=false, superuser=false)
+-- Check role attributes (should be login=true, bypassrls=false, inherit=false, superuser=false)
 SELECT rolname, rolsuper, rolinherit, rolcanlogin, rolbypassrls 
 FROM pg_roles WHERE rolname = 'txtli_read_only';
 
 -- Check table permissions (should show exactly and only 'SELECT' privileges)
 SELECT table_name, privilege_type 
 FROM information_schema.role_table_grants 
-WHERE grantee = 'txtli_read_only' AND table_name IN ('pastes', 'tombstones', 'system_state');
+WHERE grantee = 'txtli_read_only' AND table_name IN ('pastes', 'sync_tombstones', 'system_state');
 
 -- Verify write access actively fails (should raise permission denied)
 SET ROLE txtli_read_only;

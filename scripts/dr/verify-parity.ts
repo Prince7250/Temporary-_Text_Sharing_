@@ -7,7 +7,7 @@ import { PostgresAdapter } from '../../worker/db/postgres';
 //
 // SCHEMA ASSUMPTIONS:
 // - `pastes` table exists with columns: id, version, views_remaining, expires_at, password_hash
-// - `tombstones` table exists with columns: paste_id, version
+// - `sync_tombstones` table exists with columns: id, version
 // - `system_state` table exists with columns: id, epoch, primary_db, status
 
 export async function verifyParity(d1Db: any, pgConnectionString: string) {
@@ -30,8 +30,8 @@ export async function verifyParity(d1Db: any, pgConnectionString: string) {
            CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END as has_password
     FROM pastes
     UNION ALL
-    SELECT paste_id as id, version, NULL as views_remaining, NULL as expires_at, 0 as has_password
-    FROM tombstones
+    SELECT id, version, NULL as views_remaining, NULL as expires_at, 0 as has_password
+    FROM sync_tombstones
   `;
   const d1Results = await d1Db.prepare(d1Query).all();
 
@@ -41,8 +41,8 @@ export async function verifyParity(d1Db: any, pgConnectionString: string) {
            CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END as has_password
     FROM pastes
     UNION ALL
-    SELECT paste_id as id, version, NULL as views_remaining, NULL as expires_at, 0 as has_password
-    FROM tombstones
+    SELECT id, version, NULL as views_remaining, NULL as expires_at, 0 as has_password
+    FROM sync_tombstones
   `;
   const pgClient = pgAdapter['client'];
   let pgResults;

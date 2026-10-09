@@ -46,7 +46,7 @@ async function main() {
     
     const pastesRes = await client.query('SELECT count(*) FROM pastes');
     const systemStateRes = await client.query('SELECT count(*) FROM system_state');
-    const tombstonesRes = await client.query('SELECT count(*) FROM tombstones');
+    const tombstonesRes = await client.query('SELECT count(*) FROM sync_tombstones');
 
     const pastesCount = parseInt(pastesRes.rows[0].count, 10);
     const systemStateCount = parseInt(systemStateRes.rows[0].count, 10);
@@ -56,7 +56,7 @@ async function main() {
     console.log(`Role:         ${roleName}`);
     console.log(`BYPASSRLS:    ${hasBypassRls}`);
     console.log(`pastes:       ${pastesCount}`);
-    console.log(`tombstones:   ${tombstonesCount}`);
+    console.log(`sync_tombstones:   ${tombstonesCount}`);
     console.log(`system_state: ${systemStateCount}`);
     console.log('------------------------------\n');
 
