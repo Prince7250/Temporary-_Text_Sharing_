@@ -22,43 +22,60 @@ The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cl
 **WARNING:** Do not paste the generated password in chat or commit it to source control. Generate it securely (e.g., `openssl rand -hex 24`).
 
 ```sql
--- 1. Create the dedicated login role
-CREATE ROLE txtli_read_only WITH LOGIN PASSWORD 'REPLACE_WITH_SECURE_PASSWORD';
+-- 1. Create the dedicated login role with NOINHERIT to prevent accidental privilege escalation
+-- Use a secure environment variable or vault for the password.
+CREATE ROLE txtli_read_only WITH LOGIN NOINHERIT PASSWORD 'REPLACE_WITH_SECURE_PASSWORD';
 
--- 2. Revoke default schema creation rights that some PG versions grant to PUBLIC
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON DATABASE pastedrop FROM txtli_read_only;
+-- 2. Revoke any default database permissions
+REVOKE ALL ON DATABASE postgres FROM txtli_read_only;
+REVOKE ALL ON SCHEMA public FROM txtli_read_only;
 
--- 3. Grant connection and minimal schema usage
-GRANT CONNECT ON DATABASE pastedrop TO txtli_read_only;
+-- 3. Grant connection and schema traversal
+GRANT CONNECT ON DATABASE postgres TO txtli_read_only;
 GRANT USAGE ON SCHEMA public TO txtli_read_only;
 
--- 4. Explicitly grant strictly SELECT privileges to the required tables
+-- 4. Explicitly grant SELECT exclusively on required tables
 GRANT SELECT ON pastes TO txtli_read_only;
 GRANT SELECT ON tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. (Optional but recommended) Alter default privileges for future tables
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO txtli_read_only;
+-- 5. Bypass RLS (Row Level Security)
+-- Supabase relies heavily on RLS. Without BYPASSRLS, the parity verifier will return 0 rows 
+-- if RLS policies do not explicitly whitelist this new role. BYPASSRLS ensures the verifier 
+-- can accurately compare the entire dataset while remaining structurally read-only.
+ALTER ROLE txtli_read_only BYPASSRLS;
 ```
 
 ## 3. Verify Effective Privileges
 The administrator should verify the effective privileges before handing off the credentials:
 
 ```sql
--- Verify read access works
-SET ROLE txtli_read_only;
-SELECT count(*) FROM system_state;
+-- Check role attributes (should be login=true, bypassrls=true, inherit=false, superuser=false)
+SELECT rolname, rolsuper, rolinherit, rolcanlogin, rolbypassrls 
+FROM pg_roles WHERE rolname = 'txtli_read_only';
 
--- Verify write access fails (should raise permission denied)
+-- Check table permissions (should show exactly and only 'SELECT' privileges)
+SELECT table_name, privilege_type 
+FROM information_schema.role_table_grants 
+WHERE grantee = 'txtli_read_only' AND table_name IN ('pastes', 'tombstones', 'system_state');
+
+-- Verify write access actively fails (should raise permission denied)
+SET ROLE txtli_read_only;
 INSERT INTO system_state (id, epoch, primary_db, status) VALUES (999, 1, 'TEST', 'STANDBY');
 RESET ROLE;
 ```
 
-## 4. Provisioning the `HYPERDRIVE_RO` Binding
-Once the database role is verified:
-1. The Administrator creates a new Hyperdrive connection targeting the cluster, specifically utilizing the `txtli_read_only` credentials.
-2. The new Hyperdrive ID is assigned to the `HYPERDRIVE_RO` binding in `wrangler-parity.toml`.
+## 4. Securely Provisioning the `HYPERDRIVE_RO` Binding
+**CRITICAL SECURITY REQUIREMENT:** Do not use `wrangler hyperdrive create --connection-string="..."` in the local terminal. Command-line flags are exposed to `process.argv` and can be captured by system monitoring daemons, shell histories, or crash dumps.
+
+To provision the Hyperdrive configuration securely:
+1. Log into the **Cloudflare Dashboard**.
+2. Navigate to **Workers & Pages** -> **Hyperdrive**.
+3. Click **Create Hyperdrive**.
+4. Set the name to `txtli-production-ro`.
+5. Enter the database details manually into the secure UI form (Host: `db.mrdbfqqwzvnbfyivmbmh.supabase.co`, User: `txtli_read_only`, Password: `<YOUR_SECURE_PASSWORD>`, Database: `postgres`, Port: `5432`).
+6. Save the configuration and copy the resulting **Hyperdrive ID**.
+7. Assign this ID to the `HYPERDRIVE_RO` binding in `wrangler-parity.toml`.
 
 ## 5. Security Validation Guarantees
 If `HYPERDRIVE_RO` is missing or accidentally points to an invalid credential, the Temporary Parity Worker is hard-coded to **FAIL CLOSED** (`500 Missing Read-Only Hyperdrive Binding`). It natively refuses to fallback to the production `HYPERDRIVE` binding, ensuring that accidental write-credential bleed is structurally impossible.
