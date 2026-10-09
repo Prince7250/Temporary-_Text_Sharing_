@@ -25,7 +25,19 @@ export default {
     }
 
     const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !env.ADMIN_TOKEN || authHeader !== `Bearer ${env.ADMIN_TOKEN}`) {
+    if (!authHeader || !env.ADMIN_TOKEN) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
+    }
+    
+    // Constant-time-ish comparison by hashing both values first
+    const encoder = new TextEncoder();
+    const provided = await crypto.subtle.digest('SHA-256', encoder.encode(authHeader));
+    const expected = await crypto.subtle.digest('SHA-256', encoder.encode(`Bearer ${env.ADMIN_TOKEN}`));
+    
+    const providedHex = Array.from(new Uint8Array(provided)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const expectedHex = Array.from(new Uint8Array(expected)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+    if (providedHex !== expectedHex) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
     }
     

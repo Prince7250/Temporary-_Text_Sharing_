@@ -24,14 +24,24 @@ This design proposes a **Temporary Parity Worker**: a single-purpose, fully isol
 - The Worker will only respond to `POST /verify-parity`.
 - Requires an `Authorization: Bearer <ADMIN_TOKEN>` header.
 - The `<ADMIN_TOKEN>` will be generated securely via `openssl rand -hex 32` and injected securely at deployment time via Cloudflare Secrets. It is never checked in to source control.
+- **Timing-Safe Comparison:** The token is validated using Web Crypto API (`crypto.subtle.digest('SHA-256')`), hashing both the provided header and expected token before comparing, defeating timing attacks.
 - Invalid tokens or unauthorized paths instantly return `401 Unauthorized` or `404 Not Found` (failing closed).
-- A basic in-memory rate limit prevents brute-forcing the token (e.g., maximum 5 requests per minute globally for the worker).
+- A basic in-memory rate limit (50 requests per isolate) prevents basic brute-forcing. Although instance-local limits cannot guarantee global enforcement across the edge network, the combination of a 32-byte hexadecimal secret, timing-safe validation, and the ephemeral lifetime of the Worker sufficiently mitigates token exhaustion.
 
 ### B. Binding and Database Access
-- **D1 Binding:** `pastedrop-db` (ID: `e24b62a4-ff83-45a7-9082-63d15cd1f1a1`)
-- **Hyperdrive Binding:** `ac894692bb3c41399e03410a91da7a17`
-- **Residual Risk:** Currently, the Hyperdrive connection string grants implicit write permissions to the PostgreSQL cluster. While the verifier code uses exclusively `SELECT` statements, a hypothetical RCE or bug could exploit the write capabilities. 
-- **Least-Privilege Alternative:** The Cloudflare tenant administrator should eventually provision a dedicated `txtli_read_only` PostgreSQL user and generate a dedicated Hyperdrive config specifically for read-only DR verification. For this temporary execution, we accept the residual risk because the code is heavily audited, strictly parameterized, and the Worker is ephemeral.
+- **D1 Binding:** Uses `pastedrop-db` via standard Cloudflare binding. D1 does not offer fine-grained read-only tokens at the binding level. However, because the Worker source code exposes exclusively the `verifyParity()` method and does not contain any AST logic or route capable of calling `insert()`, `update()`, or `delete()`, the sandbox entirely constrains the capability.
+- **Hyperdrive Binding (PostgreSQL):** 
+  - **Critical Finding:** We cannot silently accept the existing `HYPERDRIVE` binding if it uses write-capable credentials. 
+  - **Requirement:** The Cloudflare Tenant Administrator must execute the following SQL against the production cluster to provision a dedicated least-privilege role:
+    ```sql
+    CREATE ROLE txtli_read_only WITH LOGIN PASSWORD 'secure_generated_password';
+    GRANT CONNECT ON DATABASE pastedrop TO txtli_read_only;
+    GRANT USAGE ON SCHEMA public TO txtli_read_only;
+    GRANT SELECT ON pastes TO txtli_read_only;
+    GRANT SELECT ON tombstones TO txtli_read_only;
+    GRANT SELECT ON system_state TO txtli_read_only;
+    ```
+  - **Binding Update:** A new Cloudflare Hyperdrive binding (`HYPERDRIVE_RO`) must be generated targeting this user. The temporary worker's deployment is **BLOCKED** until this read-only binding is provisioned.
 
 ### C. Execution Constraints & Sanitization
 - The endpoint accepts **no JSON payload or SQL input**. The SQL executed is absolutely hardcoded in `scripts/dr/verify-parity.ts`.
