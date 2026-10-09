@@ -6,11 +6,11 @@
 
 Anonymous temporary text sharing with controlled access and expiration.
 
-[**Visit Txtli**](https://txtli.in) &nbsp;·&nbsp; [Features](#key-features) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Security](#security) &nbsp;·&nbsp; [API](#api-reference)
+[**Visit Txtli**](https://txtli.in/) &nbsp;·&nbsp; [Features](#key-features) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Security](#security) &nbsp;·&nbsp; [API](#api-reference)
 
 <br/>
 
-[![Website](https://img.shields.io/badge/Website-txtli.in-F38020?style=flat-square)](https://txtli.in)
+[![Website](https://img.shields.io/badge/Website-txtli.in-F38020?style=flat-square)](https://txtli.in/)
 [![React](https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB)](#technology-stack)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](#technology-stack)
 [![Tailwind](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](#technology-stack)
@@ -29,23 +29,22 @@ Anonymous temporary text sharing with controlled access and expiration.
 
 1. [What is Txtli?](#what-is-txtli)
 2. [Key features](#key-features)
-3. [Quick start](#quick-start)
-4. [Technology stack](#technology-stack)
-5. [Architecture](#architecture)
-6. [Database and consistency](#database-and-consistency)
-7. [Security](#security)
-8. [API reference](#api-reference)
-9. [Repository structure](#repository-structure)
-10. [Local development](#local-development)
-11. [Testing](#testing)
-12. [Deployment](#deployment)
-13. [Disaster recovery and production readiness](#disaster-recovery-and-production-readiness)
-14. [Privacy and data lifecycle](#privacy-and-data-lifecycle)
-15. [Known limitations](#known-limitations)
-16. [Roadmap](#roadmap)
-17. [Contributing](#contributing)
-18. [License](#license)
-19. [Security reporting](#security-reporting)
+3. [Technology stack](#technology-stack)
+4. [Architecture](#architecture)
+5. [Database and consistency](#database-and-consistency)
+6. [Security](#security)
+7. [API reference](#api-reference)
+8. [Repository structure](#repository-structure)
+9. [Local development](#local-development)
+10. [Testing](#testing)
+11. [Deployment](#deployment)
+12. [Disaster recovery and production readiness](#disaster-recovery-and-production-readiness)
+13. [Privacy and data lifecycle](#privacy-and-data-lifecycle)
+14. [Known limitations](#known-limitations)
+15. [Roadmap](#roadmap)
+16. [Contributing](#contributing)
+17. [License](#license)
+18. [Security reporting](#security-reporting)
 
 ---
 
@@ -78,34 +77,6 @@ It runs as a single Cloudflare Worker that serves both the API and the React fro
 
 > [!IMPORTANT]
 > **Maintainer to confirm:** the earlier README listed *burn-after-reading* and *maximum view count* under the roadmap. If they are now implemented, they belong here and should be removed from [Roadmap](#roadmap). Also confirm that QR codes and the Chrome extension ship as described, and where the extension lives in the repository.
-
----
-
-## Quick start
-
-**Prerequisites:** Node.js 18+, npm 9+, and the [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/).
-
-```bash
-git clone https://github.com/Prince7250/txtli.git
-cd txtli
-npm install
-npm run db:migrate:local
-```
-
-Then run the Worker and the frontend in two terminals:
-
-```bash
-npm run worker:dev   # terminal 1: Worker + API
-npm run dev          # terminal 2: Vite dev server
-```
-
-| Service | URL |
-| :--- | :--- |
-| Frontend (HMR) | `http://localhost:5173` |
-| Worker (full stack) | `http://localhost:8787` |
-
-> [!IMPORTANT]
-> **Maintainer to confirm:** the repository URL above, and that the `package.json` scripts shown here still match.
 
 ---
 
