@@ -70,7 +70,9 @@ describe('Outbox Sweeper', () => {
     // First run: PG fails
     mockD1Adapter.acquireOutboxLeases.mockResolvedValue([makeEvent(12)]);
     mockPgAdapter.applyOutboxEvent.mockRejectedValue(new Error('PG down'));
-    await runOutboxSweeper(mockEnv);
+    await expect(async () => {
+      await runOutboxSweeper(mockEnv);
+    }).rejects.toThrow('Outbox sweep completed with 1 failures.');
     
     // Status is NOT updated, remains PROCESSING (will expire and be retried)
     expect(mockD1Adapter.updateOutboxStatus).not.toHaveBeenCalled();
@@ -86,7 +88,9 @@ describe('Outbox Sweeper', () => {
     mockPgAdapter.applyOutboxEvent.mockResolvedValue('ACK');
     mockD1Adapter.updateOutboxStatus.mockRejectedValue(new Error('D1 down'));
     
-    await runOutboxSweeper(mockEnv);
+    await expect(async () => {
+      await runOutboxSweeper(mockEnv);
+    }).rejects.toThrow('Outbox sweep completed with 1 failures.');
 
     // Pg was applied, D1 update threw an error, so it was caught by the try/catch in the loop
     expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalled();
