@@ -1,5 +1,5 @@
 import type { Env, PasteRow } from '../types';
-import { getDatabase } from '../db/manager';
+import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
 
 export interface ReconciliationStats {
@@ -36,7 +36,7 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
     return stats;
   }
 
-  const pg = getDatabase(env); // Returns PostgresAdapter
+  const pg = new PostgresAdapter(env.HYPERDRIVE.connectionString);
   const d1 = new D1Adapter(env.DB);
   const now = Math.floor(Date.now() / 1000);
 

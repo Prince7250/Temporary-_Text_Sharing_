@@ -231,4 +231,83 @@ export class PostgresAdapter implements DatabaseAdapter {
       await client.query(`DELETE FROM pastes WHERE id = $1`, [id]);
     }, 'STANDBY');
   }
+
+  async getTombstonesBatch(lastId: string, limit: number): Promise<{id: string, deleted_at: number, epoch: number | null}[]> {
+    return this.withClient(async (client) => {
+      const res = await client.query(
+        `SELECT id, deleted_at, epoch FROM sync_tombstones WHERE id > $1 ORDER BY id ASC LIMIT $2`,
+        [lastId, limit]
+      );
+      return res.rows.map((row: any) => ({
+        id: row.id,
+        deleted_at: parseInt(row.deleted_at),
+        epoch: row.epoch
+      }));
+    });
+  }
+  async applyOutboxEvent(event: any): Promise<'ACK' | 'QUARANTINE'> {
+    return this.withFencedTransaction(event.epoch, async (client) => {
+      // 1. Fetch current version from pastes and sync_tombstones
+      const pasteRes = await client.query('SELECT version, content, views_remaining FROM pastes WHERE id = $1', [event.pasteId]);
+      const currentPaste = pasteRes.rows[0];
+
+      const tombstoneRes = await client.query('SELECT version FROM sync_tombstones WHERE id = $1', [event.pasteId]);
+      const currentTombstone = tombstoneRes.rows[0];
+
+      const targetVersion = Math.max(currentPaste?.version || 0, currentTombstone?.version || 0);
+
+      // 2. Validate version
+      if (event.paste_version < targetVersion) {
+        // Event is strictly older than what we have in this epoch timeline. Safely ACK (superseded).
+        return 'ACK';
+      }
+
+      if (event.paste_version === targetVersion) {
+        // Same version collision. Verify if identical duplicate.
+        if (event.operation === 'CREATE' || event.operation === 'UPDATE_VIEWS') {
+          if (currentPaste && currentPaste.views_remaining === event.payload.views_remaining && currentPaste.content === event.payload.content) {
+            return 'ACK'; // Safe duplicate
+          }
+        } else if (event.operation === 'DELETE') {
+          if (currentTombstone) {
+            return 'ACK'; // Safe duplicate
+          }
+        }
+        return 'QUARANTINE';
+      }
+
+      // 3. Apply operation
+      if (event.operation === 'CREATE' || event.operation === 'UPDATE_VIEWS') {
+        const p = event.payload;
+        await client.query(`
+          INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining, version)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          ON CONFLICT (id) DO UPDATE SET
+            content = EXCLUDED.content,
+            created_at = EXCLUDED.created_at,
+            expires_at = EXCLUDED.expires_at,
+            password_hash = EXCLUDED.password_hash,
+            password_salt = EXCLUDED.password_salt,
+            max_views = EXCLUDED.max_views,
+            views_remaining = EXCLUDED.views_remaining,
+            version = EXCLUDED.version
+        `, [
+          event.pasteId, p.content, p.created_at, p.expires_at,
+          p.password_hash || null, p.password_salt || null, p.max_views, p.views_remaining, event.paste_version
+        ]);
+        
+        await client.query('DELETE FROM sync_tombstones WHERE id = $1', [event.pasteId]);
+      } else if (event.operation === 'DELETE') {
+        await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch, version) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at, epoch = EXCLUDED.epoch, version = EXCLUDED.version', [
+          event.pasteId, Math.floor(event.timestamp / 1000), event.epoch, event.paste_version
+        ]);
+        await client.query('DELETE FROM pastes WHERE id = $1', [event.pasteId]);
+      } else {
+        console.warn(`[sync] Unknown outbox operation: ${event.operation}`);
+      }
+
+      return 'ACK';
+    }, 'STANDBY');
+  }
+
 }

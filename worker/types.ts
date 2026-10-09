@@ -6,6 +6,7 @@ export interface Env {
   APP_ENCRYPTION_KEY?: string;
   ENVIRONMENT?: string;
   DB_SYNC_QUEUE?: Queue<any>;
+  DR_ADMIN_TOKEN?: string;
 }
 
 export interface PasteRow {
@@ -17,6 +18,7 @@ export interface PasteRow {
   password_salt: string | null;
   max_views: number | null;
   views_remaining: number | null;
+  version?: number;
 }
 
 export interface CreatePasteRequest {

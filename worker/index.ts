@@ -19,9 +19,39 @@ export default {
         return handleCreatePaste(request, env);
       }
 
-      if (pathname === '/api/dr/counts') {
-        const { handleDrCounts } = await import('./routes/dr-counts');
-        return handleDrCounts(request, env);
+      if (pathname.startsWith('/api/dr/')) {
+        if (env.ENVIRONMENT === 'production') {
+          return errorResponse('DR operations are only permitted in the staging environment', 403);
+        }
+
+                        if (pathname === '/api/dr/test-integration-pg') {
+          const { checkStagingState } = await import('./routes/integration2');
+          return checkStagingState(request, env);
+        }
+        if (pathname === '/api/dr/test-integration') {
+          const { runIntegrationTests } = await import('./routes/integration');
+          return runIntegrationTests(request, env);
+        }
+        if (pathname === '/api/dr/counts') {
+          const { handleDrCounts } = await import('./routes/dr-counts');
+          return handleDrCounts(request, env);
+        }
+
+        if (pathname === '/api/dr/run-sync') {
+          const { runReconciliation } = await import('./services/reconciliation-service');
+          const stats = await runReconciliation(env);
+          return new Response(JSON.stringify(stats), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+
+        if (pathname === '/api/dr/test-queue') {
+          if (!env.DB_SYNC_QUEUE) return errorResponse('Queue not configured', 500);
+          await env.DB_SYNC_QUEUE.send({ test: true });
+          return new Response(JSON.stringify({ sent: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+
+        const drRoutes = await import('./routes/dr');
+        if (pathname === '/api/dr/advance-epoch') return drRoutes.handleDrAdvanceEpoch(request, env);
+        if (pathname === '/api/dr/state') return drRoutes.handleDrGetState(request, env);
       }
 
       const unlockMatch = pathname.match(/^\/api\/pastes\/([^/]+)\/unlock$/);
@@ -75,6 +105,13 @@ export default {
 
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
     try {
+      const { runOutboxSweeper } = await import('./services/outbox-sweeper');
+      await runOutboxSweeper(env);
+      console.log('Scheduled outbox sweep completed.');
+    } catch (error) {
+      console.error('Scheduled outbox sweep failed:', error);
+    }
+    try {
       const deleted = await cleanupExpired(env);
       console.log(`Cleanup: deleted ${deleted} expired paste(s).`);
     } catch (error) {
@@ -89,9 +126,8 @@ export default {
       console.error('Reconciliation failed:', error);
     }
   },
-
   async queue(batch: MessageBatch<any>, env: Env, _ctx: ExecutionContext): Promise<void> {
-    if (!env.DB) return; // D1 must be available to consume
+    if (!env.DB) return;
     const { D1Adapter } = await import('./db/d1');
     const d1Adapter = new D1Adapter(env.DB);
 
@@ -105,59 +141,74 @@ export default {
           continue;
         }
 
-        if (!event.epoch) {
+        if (!event.epoch && event.source !== 'WAKEUP') {
           console.warn(`[sync] Dropping event without epoch:`, event);
           message.ack();
           continue;
         }
 
-        // --- STAGE 1: Explicit Authority State Validation ---
-        const d1State = await d1Adapter.getAuthorityState();
-        if (!d1State) {
-          throw new Error(`[sync] D1 authority state unavailable`);
-        }
-
-        if (event.epoch < d1State.epoch) {
-          console.warn(`[sync] Dropping stale event (epoch ${event.epoch} < local ${d1State.epoch})`);
+        if (event.source === 'D1') {
+          // --- Phase 5I.3: Process D1 outbox event to PG ---
+          if (!env.HYPERDRIVE) {
+            throw new Error(`[sync] PG database required to process D1 outbox event`);
+          }
+          const { PostgresAdapter } = await import('./db/postgres');
+          const pgAdapter = new PostgresAdapter(env.HYPERDRIVE.connectionString);
+          const { processD1OutboxEvent } = await import('./services/outbox-sweeper');
+          await processD1OutboxEvent(event, env, d1Adapter, pgAdapter);
           message.ack();
-          continue;
-        }
+        } else if (event.source === 'WAKEUP') {
+          const { runOutboxSweeper } = await import('./services/outbox-sweeper');
+          await runOutboxSweeper(env);
+          message.ack();
+        } else {
+          // --- STAGE 1: Explicit Authority State Validation (PG -> D1 path) ---
+          const d1State = await d1Adapter.getAuthorityState();
+          if (!d1State) {
+            throw new Error(`[sync] D1 authority state unavailable`);
+          }
 
-        if (event.epoch > d1State.epoch) {
-          throw new Error(`[sync] D1 lagging behind producer (epoch ${event.epoch} > local ${d1State.epoch})`);
-        }
+          if (event.epoch < d1State.epoch) {
+            console.warn(`[sync] Dropping stale event (epoch ${event.epoch} < local ${d1State.epoch})`);
+            message.ack();
+            continue;
+          }
 
-        if (d1State.status !== 'STANDBY') {
-          throw new Error(`[sync] Configuration conflict: D1 is at epoch ${d1State.epoch} but status is '${d1State.status}' (expected 'STANDBY')`);
-        }
-        // ----------------------------------------------------
+          if (event.epoch > d1State.epoch) {
+            throw new Error(`[sync] D1 lagging behind producer (epoch ${event.epoch} > local ${d1State.epoch})`);
+          }
 
-        switch (event.operation) {
-          case 'CREATE':
-            if (event.payload) {
-              await d1Adapter.syncCreatePaste(event.payload, event.epoch);
-            }
-            break;
-          case 'UPDATE_VIEWS':
-            if (event.payload?.views_remaining !== undefined) {
-              await d1Adapter.syncUpdateViews(event.pasteId, event.payload.views_remaining, event.epoch);
-            }
-            break;
-          case 'DELETE':
-            await d1Adapter.syncDeletePaste(event.pasteId, Math.floor(event.timestamp / 1000), event.epoch);
-            break;
-          default:
-            console.warn(`[sync] Unknown operation: ${event.operation}`);
-            break;
-        }
+          if (d1State.status !== 'STANDBY') {
+            throw new Error(`[sync] Configuration conflict: D1 is at epoch ${d1State.epoch} but status is '${d1State.status}' (expected 'STANDBY')`);
+          }
+          // ----------------------------------------------------
 
-        // Successfully applied idempotently
-        message.ack();
+          switch (event.operation) {
+            case 'CREATE':
+              if (event.payload) {
+                await d1Adapter.syncCreatePaste(event.payload, event.epoch);
+              }
+              break;
+            case 'UPDATE_VIEWS':
+              if (event.payload?.views_remaining !== undefined) {
+                await d1Adapter.syncUpdateViews(event.pasteId, event.payload.views_remaining, event.epoch);
+              }
+              break;
+            case 'DELETE':
+              await d1Adapter.syncDeletePaste(event.pasteId, Math.floor(event.timestamp / 1000), event.epoch);
+              break;
+            default:
+              console.warn(`[sync] Unknown operation: ${event.operation}`);
+              break;
+          }
+
+          message.ack();
+        }
       } catch (error) {
-        console.error(`[sync] Error processing event ${message.body?.eventId}:`, error);
-        // Retry transient D1 failures
+        console.error(`[sync] Error processing event ${message.body?.eventId || message.body?.sequence_id}:`, error);
         message.retry();
       }
     }
   },
 } satisfies ExportedHandler<Env, any, any>;
+

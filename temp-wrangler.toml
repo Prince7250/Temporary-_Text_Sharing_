@@ -1,0 +1,14 @@
+name = "temp-verify"
+main = "temp-verify.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[env.staging]
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "pastedrop-staging-db"
+database_id = "1c0c6ff3-b1b6-4865-990b-bf56bf0daac8"
+
+[[env.staging.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "a14cdf2335fc4c4f9f402e42cbd4fb31"

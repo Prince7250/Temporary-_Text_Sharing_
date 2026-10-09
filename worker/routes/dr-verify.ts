@@ -14,13 +14,14 @@ export async function handleDrVerifyFailback(request: Request, env: Env): Promis
     const d1 = new D1Adapter(env.DB);
 
     const d1State = await d1.getAuthorityState();
-    if (!d1State || d1State.epoch !== 2 || d1State.primary_db !== 'D1' || d1State.status !== 'READONLY') {
-      return errorResponse('D1 is not Epoch 2 READONLY', 409);
+    if (!d1State || d1State.primary_db !== 'D1' || d1State.status !== 'READONLY') {
+      return errorResponse('D1 is not READONLY', 409);
     }
+    const expectedEpoch = d1State.epoch;
 
     const pgState = await pg.getAuthorityState();
-    if (!pgState || pgState.epoch !== 2 || pgState.primary_db !== 'D1' || pgState.status !== 'STANDBY') {
-      return errorResponse('PG is not Epoch 2 STANDBY', 409);
+    if (!pgState || pgState.epoch !== expectedEpoch || pgState.primary_db !== 'D1' || pgState.status !== 'STANDBY') {
+      return errorResponse(`PG is not Epoch ${expectedEpoch} STANDBY`, 409);
     }
 
     // Dataset equality proves there is no pending reverse-sync work
@@ -72,15 +73,15 @@ export async function handleDrVerifyFailback(request: Request, env: Env): Promis
         const d1Tombs = await d1.getTombstonesBatch(lastId, BATCH);
         if (d1Tombs.length === 0) break;
         
-        const authTombs = d1Tombs.filter(t => t.epoch === 2);
+        const authTombs = d1Tombs.filter((t: any) => t.epoch === expectedEpoch);
         if (authTombs.length > 0) {
           const pgTombs = await pg.getTombstonesBatch('', 10000); 
-          const pgMap = new Map(pgTombs.map(t => [t.id, t]));
+          const pgMap = new Map(pgTombs.map((t: any) => [t.id, t]));
           
           for (const dt of authTombs) {
-            const pt = pgMap.get(dt.id);
+            const pt = pgMap.get(dt.id) as any;
             if (!pt) return errorResponse(`Tombstone missing in PG: ${dt.id}`, 409);
-            if (pt.epoch !== 2) return errorResponse(`Wrong tombstone epoch in PG for: ${dt.id}`, 409);
+            if (pt.epoch !== expectedEpoch) return errorResponse(`Wrong tombstone epoch in PG for: ${dt.id}`, 409);
             if (pt.deleted_at !== dt.deleted_at) return errorResponse(`Tombstone mismatch for: ${dt.id}`, 409);
           }
         }

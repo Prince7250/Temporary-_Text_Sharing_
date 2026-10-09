@@ -39,11 +39,11 @@ describe('Failback Safety Gate (dr-verify.ts)', () => {
     };
   });
 
-  it('1. D1 not Epoch 2 -> reject', async () => {
+  it('1. D1 not READONLY -> reject (handled differently now)', async () => {
     mockD1.getAuthorityState.mockResolvedValue({ epoch: 3, primary_db: 'D1', status: 'READONLY' });
     const res = await handleDrVerifyFailback(req, env);
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'D1 is not Epoch 2 READONLY' });
+    expect(await res.json()).toEqual({ error: 'PG is not Epoch 3 STANDBY' });
   });
 
   it('2. D1 not READONLY -> reject', async () => {

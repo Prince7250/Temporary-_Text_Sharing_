@@ -1,5 +1,5 @@
 import type { Env, PasteRow } from '../types';
-import { getDatabase } from '../db/manager';
+import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
 
 export interface ReverseSyncStats {
@@ -33,16 +33,21 @@ export async function runReverseSync(env: Env): Promise<ReverseSyncStats> {
     return stats;
   }
 
-  const pg = getDatabase(env);
+  const pg = new PostgresAdapter(env.HYPERDRIVE.connectionString);
   const d1 = new D1Adapter(env.DB);
 
   // Authority + Epoch Safety:
   // Reverse sync is D1 -> PG. It must only run when PG is STANDBY/RECOVERY and D1 is PRIMARY.
-  const pgState = await pg.getAuthorityState();
-  if (!pgState || pgState.status !== 'STANDBY') {
-    return stats;
+  const d1State = await d1.getAuthorityState();
+  if (!d1State || d1State.status !== 'PRIMARY') {
+    return { ...stats, debug: 'D1 not primary', d1State } as any;
   }
-  const expectedEpoch = pgState.epoch;
+  
+  const pgState = await pg.getAuthorityState();
+  if (!pgState || pgState.status !== 'STANDBY' || pgState.epoch !== d1State.epoch) {
+    return { ...stats, debug: 'PG not standby or epoch mismatch', pgState, d1State } as any;
+  }
+  const expectedEpoch = d1State.epoch;
 
   // Pass 1: D1 -> PG (Upsert missing or updated rows)
   let d1LastId = '';

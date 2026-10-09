@@ -38,7 +38,7 @@ export async function hashPassword(password: string, providedSaltHex?: string): 
   const hashBuffer = await crypto.subtle.deriveBits(
     {
       name: 'PBKDF2',
-      salt: saltBuffer,
+      salt: saltBuffer.buffer as ArrayBuffer,
       iterations: PBKDF2_ITERATIONS,
       hash: 'SHA-256'
     },
@@ -48,7 +48,7 @@ export async function hashPassword(password: string, providedSaltHex?: string): 
 
   return {
     hash: bufToHex(hashBuffer),
-    salt: bufToHex(saltBuffer)
+    salt: bufToHex(saltBuffer.buffer as ArrayBuffer)
   };
 }
 
@@ -105,7 +105,7 @@ async function getEncryptionKey(hexKey: string): Promise<CryptoKey> {
   
   return await crypto.subtle.importKey(
     'raw',
-    keyBuffer,
+    keyBuffer.buffer as ArrayBuffer,
     { name: 'AES-GCM' },
     false,
     ['encrypt', 'decrypt']
@@ -121,7 +121,7 @@ export async function encryptContent(content: string, hexKey: string): Promise<s
   const data = encoder.encode(content);
   
   const ciphertextBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
     key,
     data
   );
@@ -141,9 +141,9 @@ export async function decryptContent(payload: string, hexKey: string): Promise<s
   const key = await getEncryptionKey(hexKey);
   
   const decryptedBuffer = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
     key,
-    ct
+    ct.buffer as ArrayBuffer
   );
   
   const decoder = new TextDecoder();

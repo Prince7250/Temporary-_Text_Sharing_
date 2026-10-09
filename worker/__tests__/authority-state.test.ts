@@ -61,7 +61,7 @@ describe('Authority State & Fencing Model', () => {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
       run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }), // 0 rows affected
-      batch: vi.fn().mockResolvedValue([{ meta: { changes: 0 } }, { meta: { changes: 0 } }]),
+      batch: vi.fn().mockResolvedValue([{ meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]),
       first: vi.fn().mockResolvedValue({ epoch: 2, status: 'PRIMARY' }) // getAuthorityState returns 2
     };
     const d1Adapter = new D1Adapter(dbMock as any);
@@ -74,7 +74,7 @@ describe('Authority State & Fencing Model', () => {
       prepare: vi.fn().mockReturnThis(),
       bind: vi.fn().mockReturnThis(),
       run: vi.fn().mockResolvedValue({ meta: { changes: 1 } }), // 1 row affected
-      batch: vi.fn().mockResolvedValue([{ meta: { changes: 1 } }, { meta: { changes: 1 } }])
+      batch: vi.fn().mockResolvedValue([{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }])
     };
     const d1Adapter = new D1Adapter(dbMock as any);
 

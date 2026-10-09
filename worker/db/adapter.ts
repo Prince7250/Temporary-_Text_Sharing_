@@ -75,4 +75,6 @@ export interface DatabaseAdapter {
    * Phase 4D: Fetch tombstones for synchronization.
    */
   getTombstonesBatch?(lastId: string, limit: number): Promise<{id: string, deleted_at: number, epoch: number | null}[]>;
+  updateOutboxStatus?(sequenceId: number, status: string): Promise<void>;
+  acquireOutboxLeases?(now: number, leaseExpirySeconds: number, limit: number): Promise<any[]>;
 }

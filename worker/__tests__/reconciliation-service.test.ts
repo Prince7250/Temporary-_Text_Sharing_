@@ -1,12 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runReconciliation } from '../services/reconciliation-service';
 import type { Env, PasteRow } from '../types';
-import * as manager from '../db/manager';
+import * as pgModule from '../db/postgres';
 import * as d1Module from '../db/d1';
-
-vi.mock('../db/manager', () => ({
-  getDatabase: vi.fn()
-}));
 
 describe('Reconciliation Service', () => {
   let env: Env;
@@ -26,7 +22,7 @@ describe('Reconciliation Service', () => {
       getPastesByIds: vi.fn().mockResolvedValue([]),
       getAuthorityState: vi.fn().mockResolvedValue({ epoch: 1, status: 'PRIMARY' })
     };
-    (manager.getDatabase as any).mockReturnValue(pgMock);
+    vi.spyOn(pgModule, 'PostgresAdapter').mockImplementation(() => pgMock as any);
 
     d1Mock = {
       getPastesBatch: vi.fn().mockResolvedValue([]),
@@ -40,7 +36,7 @@ describe('Reconciliation Service', () => {
   it('does nothing if DB or HYPERDRIVE is missing', async () => {
     const res = await runReconciliation({} as Env);
     expect(res.pgChecked).toBe(0);
-    expect(manager.getDatabase).not.toHaveBeenCalled();
+    expect(pgMock.getPastesBatch).not.toHaveBeenCalled();
   });
 
   it('inserts missing row into D1 (missed CREATE)', async () => {

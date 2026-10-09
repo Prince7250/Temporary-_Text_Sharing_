@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runReverseSync } from '../services/reverse-sync-service';
-import { getDatabase } from '../db/manager';
+import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
 import type { PasteRow } from '../types';
 
-vi.mock('../db/manager');
+vi.mock('../db/postgres');
 vi.mock('../db/d1');
 
 describe('Reverse Sync Service (D1 -> PG)', () => {
@@ -21,24 +21,41 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
       syncDeletePaste: vi.fn()
     };
     mockD1 = {
+      getAuthorityState: vi.fn(),
       getPastesBatch: vi.fn(),
       getTombstonesBatch: vi.fn()
     };
 
-    (getDatabase as any).mockReturnValue(mockPg);
+    (PostgresAdapter as any).mockImplementation(() => mockPg);
     (D1Adapter as any).mockImplementation(() => mockD1);
 
     env = { DB: {}, HYPERDRIVE: {} };
   });
 
   it('I. PostgreSQL PRIMARY blocks reverse synchronization', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     const stats = await runReverseSync(env);
     expect(stats.d1Checked).toBe(0);
     expect(mockD1.getPastesBatch).not.toHaveBeenCalled();
   });
 
-  it('J. Correct recovery authority state (PG=STANDBY) permits reverse synchronization', async () => {
+  it('D1 STANDBY blocks reverse synchronization', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
+    mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
+    const stats = await runReverseSync(env);
+    expect(stats.d1Checked).toBe(0);
+  });
+
+  it('Mismatched epochs blocks reverse synchronization', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
+    mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 4 });
+    const stats = await runReverseSync(env);
+    expect(stats.d1Checked).toBe(0);
+  });
+
+  it('J. Correct recovery authority state (D1 PRIMARY, PG STANDBY) permits reverse synchronization', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
     mockD1.getPastesBatch.mockResolvedValueOnce([]); 
     mockD1.getTombstonesBatch.mockResolvedValueOnce([]);
@@ -47,6 +64,7 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
   });
 
   it('A, B, C, E, M, N, O, P. Syncs inserts, updates, skips identical, copies ciphertext exactly', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
 
     const paste1 = { id: '1', content: 'c1', created_at: 1, expires_at: null, password_hash: 'ph', password_salt: 'ps', max_views: null, views_remaining: null };
@@ -71,6 +89,7 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
   });
 
   it('F, G, H, M, N. Tombstones from correct epoch are processed idempotently', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
     mockD1.getPastesBatch.mockResolvedValueOnce([]);
     
@@ -89,6 +108,7 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
   });
 
   it('K, L. Tombstones from wrong/stale/null epoch are safely skipped (epoch safety)', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
     mockD1.getPastesBatch.mockResolvedValueOnce([]);
     
@@ -107,6 +127,7 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
   });
 
   it('O. Failed paste synchronization safely aborts batch without skipping', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
 
     const paste1 = { id: '1', content: '1', created_at: 1, expires_at: null, password_hash: null, password_salt: null, max_views: null, views_remaining: null };
@@ -128,6 +149,7 @@ describe('Reverse Sync Service (D1 -> PG)', () => {
   });
   
   it('P. Failed tombstone synchronization safely aborts batch without skipping', async () => {
+    mockD1.getAuthorityState.mockResolvedValue({ status: 'PRIMARY', epoch: 5 });
     mockPg.getAuthorityState.mockResolvedValue({ status: 'STANDBY', epoch: 5 });
     mockD1.getPastesBatch.mockResolvedValueOnce([]);
     

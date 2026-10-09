@@ -2,7 +2,7 @@ import { VALID_EXPIRATIONS, MAX_ID_RETRIES, CLEANUP_BATCH_SIZE } from '../config
 import { generateId } from './id-generator';
 import { Env, PasteRow, GetPasteResponse, EpochMismatchError } from '../types';
 import { hashPassword, comparePassword, encryptContent, decryptContent } from '../utils/crypto';
-import { getDatabase } from '../db/manager';
+import { getActiveDatabase } from '../db/manager';
 import { sendSyncEvent } from './sync-service';
 import type { DatabaseAdapter } from '../db/adapter';
 
@@ -27,15 +27,6 @@ async function buildDecryptedResponse(row: PasteRow, env: Env): Promise<{ paste:
   } catch {
     return { error: 'Failed to decrypt content. Data may be corrupted or key is missing.', status: 500 };
   }
-}
-
-async function getExpectedEpoch(db: DatabaseAdapter, env: Env): Promise<number> {
-  const state = await db.getAuthorityState();
-  const expectedPrimaryDb = env.HYPERDRIVE ? 'POSTGRES' : (env.DB ? 'D1' : '');
-  if (!state || state.status !== 'PRIMARY' || state.primary_db !== expectedPrimaryDb) {
-    throw new EpochMismatchError('Service temporarily unavailable due to database maintenance or failover.');
-  }
-  return state.epoch;
 }
 
 export async function createPaste(
@@ -66,11 +57,12 @@ export async function createPaste(
   }
   const finalContent = shouldEncrypt ? await encryptContent(content, env.APP_ENCRYPTION_KEY!) : content;
 
-  const db = getDatabase(env);
-
+  let db;
   let expectedEpoch: number;
   try {
-    expectedEpoch = await getExpectedEpoch(db, env);
+    const active = await getActiveDatabase(env);
+    db = active.db;
+    expectedEpoch = active.expectedEpoch;
   } catch (err) {
     if (err instanceof EpochMismatchError) {
       return { error: err.message, status: 503 };
@@ -101,7 +93,7 @@ export async function createPaste(
     }
 
     if (inserted) {
-      await sendSyncEvent(env, 'CREATE', id, expectedEpoch, {
+      await sendSyncEvent(db, env, 'CREATE', id, expectedEpoch, {
         id,
         content: finalContent,
         created_at: now,
@@ -129,7 +121,18 @@ export async function getPaste(
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const now = Math.floor(Date.now() / 1000);
 
-  const db = getDatabase(env);
+  let db;
+  let expectedEpoch: number;
+  try {
+    const active = await getActiveDatabase(env);
+    db = active.db;
+    expectedEpoch = active.expectedEpoch;
+  } catch (err) {
+    if (err instanceof EpochMismatchError) {
+      return { error: 'Service temporarily unavailable due to database maintenance or failover.', status: 503 };
+    }
+    throw err;
+  }
 
   const row = await db.getPaste(id);
 
@@ -137,9 +140,8 @@ export async function getPaste(
 
   if (row.expires_at !== null && now >= row.expires_at) {
     try {
-      const expectedEpoch = await getExpectedEpoch(db, env);
       await db.deletePaste(id, expectedEpoch);
-      await sendSyncEvent(env, 'DELETE', id, expectedEpoch);
+      await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
     } catch (err) {
       if (!(err instanceof EpochMismatchError)) throw err;
     }
@@ -157,16 +159,15 @@ export async function getPaste(
   let updatedRow: PasteRow | null = null;
 
   try {
-    const expectedEpoch = await getExpectedEpoch(db, env);
     if (row.views_remaining === 1) {
       updatedRow = await db.deleteAndReturnGet(id, now, expectedEpoch);
       if (updatedRow) {
-        await sendSyncEvent(env, 'DELETE', id, expectedEpoch);
+        await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
       }
     } else {
       updatedRow = await db.decrementViewLimitGet(id, now, expectedEpoch);
       if (updatedRow && updatedRow.views_remaining !== null) {
-        await sendSyncEvent(env, 'UPDATE_VIEWS', id, expectedEpoch, { views_remaining: updatedRow.views_remaining });
+        await sendSyncEvent(db, env, 'UPDATE_VIEWS', id, expectedEpoch, { views_remaining: updatedRow.views_remaining });
       }
     }
   } catch (err) {
@@ -190,7 +191,18 @@ export async function unlockPaste(
 ): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   const now = Math.floor(Date.now() / 1000);
 
-  const db = getDatabase(env);
+  let db;
+  let expectedEpoch: number;
+  try {
+    const active = await getActiveDatabase(env);
+    db = active.db;
+    expectedEpoch = active.expectedEpoch;
+  } catch (err) {
+    if (err instanceof EpochMismatchError) {
+      return { error: 'Service temporarily unavailable due to database maintenance or failover.', status: 503 };
+    }
+    throw err;
+  }
 
   const row = await db.getPaste(id);
 
@@ -198,9 +210,8 @@ export async function unlockPaste(
 
   if (row.expires_at !== null && now >= row.expires_at) {
     try {
-      const expectedEpoch = await getExpectedEpoch(db, env);
       await db.deletePaste(id, expectedEpoch);
-      await sendSyncEvent(env, 'DELETE', id, expectedEpoch);
+      await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
     } catch (err) {
       if (!(err instanceof EpochMismatchError)) throw err;
     }
@@ -217,16 +228,15 @@ export async function unlockPaste(
   let updatedRow: PasteRow | null = null;
 
   try {
-    const expectedEpoch = await getExpectedEpoch(db, env);
     if (row.views_remaining === 1) {
       updatedRow = await db.deleteAndReturnUnlock(id, now, expectedEpoch);
       if (updatedRow) {
-        await sendSyncEvent(env, 'DELETE', id, expectedEpoch);
+        await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
       }
     } else {
       updatedRow = await db.decrementViewLimitUnlock(id, now, expectedEpoch);
       if (updatedRow && updatedRow.views_remaining !== null) {
-        await sendSyncEvent(env, 'UPDATE_VIEWS', id, expectedEpoch, { views_remaining: updatedRow.views_remaining });
+        await sendSyncEvent(db, env, 'UPDATE_VIEWS', id, expectedEpoch, { views_remaining: updatedRow.views_remaining });
       }
     }
   } catch (err) {
@@ -245,11 +255,12 @@ export async function unlockPaste(
 
 export async function cleanupExpired(env: Env): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
-  const db = getDatabase(env);
-
+  let db;
   let expectedEpoch: number;
   try {
-    expectedEpoch = await getExpectedEpoch(db, env);
+    const active = await getActiveDatabase(env);
+    db = active.db;
+    expectedEpoch = active.expectedEpoch;
   } catch (err) {
     if (err instanceof EpochMismatchError) return 0; // Skip cleanup during failover
     throw err;
@@ -259,7 +270,7 @@ export async function cleanupExpired(env: Env): Promise<number> {
 
   if (deletedIds.length > 0 && env.DB_SYNC_QUEUE) {
     for (const id of deletedIds) {
-      await sendSyncEvent(env, 'DELETE', id, expectedEpoch);
+      await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
     }
   }
 

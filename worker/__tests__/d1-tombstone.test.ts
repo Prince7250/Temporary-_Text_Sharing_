@@ -22,7 +22,7 @@ function createMockD1(batchResults: any[]) {
 
 describe('D1 Authoritative Deletion & Tombstone Creation', () => {
   it('A, C, D, E. D1 authoritative delete creates tombstone atomically', async () => {
-    const mockD1 = createMockD1([{ meta: { changes: 1 } }, { meta: { changes: 1 } }]);
+    const mockD1 = createMockD1([{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }]);
     const adapter = new D1Adapter(mockD1 as any);
 
     await adapter.deletePaste('paste-123', 5);
@@ -30,20 +30,20 @@ describe('D1 Authoritative Deletion & Tombstone Creation', () => {
     expect(mockD1.batch).toHaveBeenCalledTimes(1);
     const stmts = mockD1.batch.mock.calls[0][0];
     
-    expect(stmts.length).toBe(2);
+    expect(stmts.length).toBe(3);
     
     // 1st statement: INSERT INTO sync_tombstones
-    expect(stmts[0].query).toContain('INSERT INTO sync_tombstones (id, deleted_at, epoch)');
+    expect(stmts[0].query).toContain('INSERT INTO sync_tombstones (id, deleted_at, epoch, version)');
     expect(stmts[0].args).toEqual([expect.any(Number), 5, 'paste-123', 5]);
 
-    // 2nd statement: DELETE FROM pastes
-    expect(stmts[1].query).toContain('DELETE FROM pastes');
-    expect(stmts[1].args).toEqual(['paste-123', 5]);
+    // 3rd statement: DELETE FROM pastes
+    expect(stmts[2].query).toContain('DELETE FROM pastes');
+    expect(stmts[2].args).toEqual(['paste-123', 5]);
   });
 
   it('B. Failed D1 delete due to epoch mismatch does NOT create tombstone', async () => {
     // If epoch mismatch, both statements affect 0 rows
-    const mockD1 = createMockD1([{ meta: { changes: 0 } }, { meta: { changes: 0 } }]);
+    const mockD1 = createMockD1([{ meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]);
     const adapter = new D1Adapter(mockD1 as any);
 
     await expect(adapter.deletePaste('paste-123', 5)).rejects.toThrow(EpochMismatchError);

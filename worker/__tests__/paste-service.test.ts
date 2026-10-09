@@ -8,11 +8,11 @@ function createMockDB() {
     batch: vi.fn(async (statements: any[]) => {
       const results = [];
       for (const stmt of statements) {
-        if (stmt.sql && stmt.sql.includes('INSERT INTO sync_tombstones')) {
+        if (stmt.sql && (stmt.sql.includes('INSERT INTO sync_tombstones') || stmt.sql.includes('sync_outbox'))) {
           results.push({ meta: { changes: 1 }, results: [] });
           continue;
         }
-        if (stmt.all) results.push(await stmt.all());
+        if (stmt.sql && (stmt.sql.includes('INSERT') || stmt.sql.includes('UPDATE') || stmt.sql.includes('DELETE')) && !stmt.sql.includes('RETURNING')) results.push(await stmt.run()); else if (stmt.all) results.push(await stmt.all());
         else if (stmt.run) results.push(await stmt.run());
         else results.push(null);
       }
@@ -34,16 +34,23 @@ function createMockDB() {
             return null;
           },
           all: async <T>(): Promise<{ results: T[] }> => {
-            if (sql.includes('DELETE FROM pastes') && sql.includes('WHERE id IN')) {
+            if (sql.includes('SELECT id FROM pastes WHERE expires_at IS NOT NULL')) {
               const now = args[0] as number;
               const deleted: any[] = [];
               for (const [key, val] of storage.entries()) {
                 if (val.expires_at !== null && val.expires_at < now) {
-                  storage.delete(key);
+                  
                   deleted.push({ id: key });
                 }
               }
               return { results: deleted as unknown as T[] };
+            }
+
+            if (sql.includes('DELETE FROM pastes') && sql.includes('WHERE id IN (')) {
+              for (const id of args) {
+                if (typeof id === 'string') storage.delete(id);
+              }
+              return { results: args.filter(a => typeof a === 'string').map(id => ({ id })) as unknown as T[] };
             }
 
             if ((sql.includes('UPDATE pastes') || sql.includes('DELETE FROM pastes')) && sql.includes('RETURNING')) {
@@ -66,7 +73,7 @@ function createMockDB() {
             return { results: [] };
           },
           run: async () => {
-            if (sql.includes('INSERT')) {
+            if (sql.includes('INSERT') && !sql.includes('INSERT INTO sync_outbox') && !sql.includes('INSERT INTO sync_tombstones')) {
               const [id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining] = args as [string, string, number, number | null, string | null, string | null, number | null, number | null];
               if (storage.has(id)) {
                 return { meta: { changes: 0 } };
@@ -102,6 +109,7 @@ describe('createPaste', () => {
 
   it('creates a paste with expiration', async () => {
     const result = await createPaste(env, 'Hello world', '1d');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     expect((result as any).id).toHaveLength(8);
     expect((result as any).expiresAt).not.toBeNull();
     expect(new Date((result as any).expiresAt!).getTime()).toBeGreaterThan(Date.now());
@@ -109,6 +117,7 @@ describe('createPaste', () => {
 
   it('creates a paste with never expiration', async () => {
     const result = await createPaste(env, 'Hello world', 'never');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     expect((result as any).id).toHaveLength(8);
     expect((result as any).expiresAt).toBeNull();
   });
@@ -116,6 +125,7 @@ describe('createPaste', () => {
   it('stores HTML content as plain text', async () => {
     const htmlContent = '<script>alert("XSS")</script>';
     const result = await createPaste(env, htmlContent, '1h');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     expect((result as any).id).toHaveLength(8);
 
     // Verify the stored content is exactly the HTML string
@@ -131,12 +141,13 @@ describe('createPaste', () => {
     // Instead, let's just create a custom mock DB that rejects the first INSERT.
     let insertCount = 0;
     const collisionDB = {
+        batch: vi.fn(async (statements: any[]) => { insertCount++; if (insertCount === 1) return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }]; return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]; }),
       prepare: vi.fn((sql: string) => ({
         first: async () => ({ epoch: 1, status: 'PRIMARY', primary_db: 'D1' }),
         bind: (...args: unknown[]) => ({
           first: async () => null,
           run: async () => {
-            if (sql.includes('INSERT')) {
+            if (sql.includes('INSERT') && !sql.includes('INSERT INTO sync_outbox') && !sql.includes('INSERT INTO sync_tombstones')) {
               insertCount++;
               if (insertCount === 1) {
                 return { meta: { changes: 0 } }; // Simulate collision on first try
@@ -150,6 +161,7 @@ describe('createPaste', () => {
     } as unknown as D1Database;
 
     const result = await createPaste({ DB: collisionDB } as any, 'Retry content', '1d');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     expect((result as any).id).toHaveLength(8);
     expect(insertCount).toBe(2);
   });
@@ -166,6 +178,7 @@ describe('getPaste', () => {
 
   it('retrieves an existing paste', async () => {
     const created = await createPaste(env, 'Test content', '1d');
+    if ('error' in created) throw new Error("Creation failed: " + created.error);
     const result = await getPaste(env, created.id);
 
     expect('paste' in result).toBe(true);
@@ -227,6 +240,7 @@ describe('getPaste', () => {
 
   it('returns content for never-expiring paste', async () => {
     const result = await createPaste(env, 'Forever content', 'never');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     const fetched = await getPaste(env, (result as any).id);
 
     expect('paste' in fetched).toBe(true);
@@ -280,6 +294,7 @@ describe('password protection', () => {
 
   it('creates protected paste and gets 401 without returning content', async () => {
     const result = await createPaste(env, 'Secret', '1d', 'password123');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     
     // getPaste should return 401
     const getRes = await getPaste(env, (result as any).id);
@@ -292,6 +307,7 @@ describe('password protection', () => {
 
   it('unlocks protected paste with correct password', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     
     const unlockRes = await unlockPaste(env, (result as any).id, 'password123');
     expect('paste' in unlockRes).toBe(true);
@@ -302,6 +318,7 @@ describe('password protection', () => {
 
   it('fails to unlock with incorrect password', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     
     const unlockRes = await unlockPaste(env, (result as any).id, 'wrongpassword');
     expect('error' in unlockRes).toBe(true);
@@ -312,6 +329,7 @@ describe('password protection', () => {
 
   it('fails to unlock if not password protected', async () => {
     const result = await createPaste(env, 'Public Content', '1d');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     
     const unlockRes = await unlockPaste(env, (result as any).id, 'password123');
     expect('error' in unlockRes).toBe(true);
@@ -322,6 +340,7 @@ describe('password protection', () => {
 
   it('fails to unlock if expired', async () => {
     const result = await createPaste(env, 'Secret Content', '1d', 'password123');
+    if ('error' in result) throw new Error("Creation failed: " + result.error);
     
     const row = db._storage.get((result as any).id)!;
     db._storage.set((result as any).id, { ...row, expires_at: Math.floor(Date.now() / 1000) - 100 });
@@ -346,6 +365,7 @@ describe('view limits and concurrency', () => {
 
   it('burn after reading (limit=1) prevents second access', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 1);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     const first = await getPaste(env, paste.id);
     expect('paste' in first).toBe(true);
@@ -360,6 +380,7 @@ describe('view limits and concurrency', () => {
 
   it('allows exactly 5 views for limit=5', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 5);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 5; i++) {
       const res = await getPaste(env, paste.id);
@@ -375,6 +396,7 @@ describe('view limits and concurrency', () => {
 
   it('allows exactly 10 views for limit=10', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 10);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 10; i++) {
       const res = await getPaste(env, paste.id);
@@ -390,6 +412,7 @@ describe('view limits and concurrency', () => {
 
   it('allows exactly 25 views for limit=25', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 25);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 25; i++) {
       const res = await getPaste(env, paste.id);
@@ -405,6 +428,7 @@ describe('view limits and concurrency', () => {
 
   it('allows exactly 50 views for limit=50', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 50);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 50; i++) {
       const res = await getPaste(env, paste.id);
@@ -420,6 +444,7 @@ describe('view limits and concurrency', () => {
 
   it('allows exactly 100 views for limit=100', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 100);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 100; i++) {
       const res = await getPaste(env, paste.id);
@@ -435,6 +460,7 @@ describe('view limits and concurrency', () => {
 
   it('creates unlimited paste with null view limit', async () => {
     const paste = await createPaste(env, 'Public', '1h', undefined, null);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     expect(paste.maxViews).toBeNull();
 
     const stored = db._storage.get(paste.id);
@@ -444,6 +470,7 @@ describe('view limits and concurrency', () => {
 
   it('creates unlimited paste when view limit is omitted', async () => {
     const paste = await createPaste(env, 'Public', '1h');
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     expect(paste.maxViews).toBeNull();
 
     const stored = db._storage.get(paste.id);
@@ -453,6 +480,7 @@ describe('view limits and concurrency', () => {
 
   it('creates burn-after-reading paste correctly', async () => {
     const paste = await createPaste(env, 'Secret', '1h', undefined, 1);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     expect(paste.maxViews).toBe(1);
 
     const stored = db._storage.get(paste.id);
@@ -462,6 +490,7 @@ describe('view limits and concurrency', () => {
 
   it('password + burn-after-reading works correctly', async () => {
     const paste = await createPaste(env, 'Secret', '1d', 'password123', 1);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     // getPaste should return 401 (password required), not consume a view
     const getRes = await getPaste(env, paste.id);
@@ -491,6 +520,7 @@ describe('view limits and concurrency', () => {
 
   it('password + view limit=5 works correctly', async () => {
     const paste = await createPaste(env, 'Secret', '1d', 'password123', 5);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     for (let i = 0; i < 5; i++) {
       const res = await unlockPaste(env, paste.id, 'password123');
@@ -506,6 +536,7 @@ describe('view limits and concurrency', () => {
 
   it('expiration + view limit combination', async () => {
     const paste = await createPaste(env, 'Combo', '1d', undefined, 5);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     // Should be accessible
     const first = await getPaste(env, paste.id);
@@ -525,6 +556,7 @@ describe('view limits and concurrency', () => {
 
   it('incorrect password does not consume a view', async () => {
     const paste = await createPaste(env, 'Secret', '1d', 'password123', 1);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     const failRes = await unlockPaste(env, paste.id, 'wrongpassword');
     expect('error' in failRes).toBe(true);
@@ -544,6 +576,7 @@ describe('view limits and concurrency', () => {
 
   it('handles concurrent access safely (mock simulation)', async () => {
     const paste = await createPaste(env, 'Concurrent', '1d', undefined, 2);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     const requests = Array(5).fill(0).map(() => getPaste(env, paste.id));
     const results = await Promise.all(requests);
@@ -581,6 +614,7 @@ describe('Encryption Boundaries', () => {
   it('1 MiB plaintext creation and decryption succeeds', async () => {
     const hugeContent = 'a'.repeat(1048576);
     const paste = await createPaste(env, hugeContent, '1d', undefined, 1);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     
     // Check DB raw content
     const rawRow = db._storage.get(paste.id);
@@ -594,6 +628,7 @@ describe('Encryption Boundaries', () => {
 
   it('Tampered ciphertext returns 500 server error', async () => {
     const paste = await createPaste(env, 'Secret', '1d', undefined, 5);
+    if ('error' in paste) throw new Error("Creation failed: " + paste.error);
     const rawRow = db._storage.get(paste.id);
     
     // Tamper with ciphertext by modifying the base64 string

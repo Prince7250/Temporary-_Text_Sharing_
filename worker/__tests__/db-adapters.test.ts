@@ -1,41 +1,43 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getDatabase } from '../db/manager';
+import { getActiveDatabase } from '../db/manager';
 import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
 import type { Env } from '../types';
 
 describe('Database Abstraction Layer', () => {
-  describe('Database Manager', () => {
-    it('should select PostgresAdapter when HYPERDRIVE is present', () => {
-      const env = {
-        HYPERDRIVE: { connectionString: 'postgres://fake' }
-      } as Env;
-      
-      const db = getDatabase(env);
+  describe('Database Manager (Authority-Aware)', () => {
+    it('should select PostgresAdapter when authority state demands POSTGRES', async () => {
+      vi.spyOn(D1Adapter.prototype, 'getAuthorityState').mockResolvedValue({ epoch: 5, primary_db: 'POSTGRES', status: 'STANDBY', id: 1, updated_at: 1 });
+      const env = { DB: {}, HYPERDRIVE: { connectionString: 'postgres://fake' } } as unknown as Env;
+      const { db, expectedEpoch } = await getActiveDatabase(env);
       expect(db).toBeInstanceOf(PostgresAdapter);
+      expect(expectedEpoch).toBe(5);
     });
 
-    it('should throw an error in production if HYPERDRIVE is missing', () => {
-      const env = {
-        ENVIRONMENT: 'production',
-        DB: {} // Mock D1 exists, but should not be used
-      } as unknown as Env;
-      
-      expect(() => getDatabase(env)).toThrow('Production database configuration (HYPERDRIVE) is missing.');
-    });
-
-    it('should select D1Adapter when DB is present but HYPERDRIVE is not (non-production)', () => {
-      const env = {
-        DB: {} // Mock D1
-      } as unknown as Env;
-      
-      const db = getDatabase(env);
+    it('should select D1Adapter when authority state demands D1', async () => {
+      vi.spyOn(D1Adapter.prototype, 'getAuthorityState').mockResolvedValue({ epoch: 4, primary_db: 'D1', status: 'PRIMARY', id: 1, updated_at: 1 });
+      const env = { DB: {}, HYPERDRIVE: { connectionString: 'postgres://fake' } } as unknown as Env;
+      const { db, expectedEpoch } = await getActiveDatabase(env);
       expect(db).toBeInstanceOf(D1Adapter);
+      expect(expectedEpoch).toBe(4);
     });
 
-    it('should throw an error if no database is configured', () => {
-      const env = {} as Env;
-      expect(() => getDatabase(env)).toThrow('No database configured');
+    it('should throw if D1 reports it is primary but its status is not PRIMARY', async () => {
+      vi.spyOn(D1Adapter.prototype, 'getAuthorityState').mockResolvedValue({ epoch: 4, primary_db: 'D1', status: 'STANDBY', id: 1, updated_at: 1 });
+      const env = { DB: {} } as unknown as Env;
+      await expect(getActiveDatabase(env)).rejects.toThrow('Service temporarily unavailable');
+    });
+
+    it('should throw an error in production if authority demands POSTGRES but HYPERDRIVE is missing', async () => {
+      vi.spyOn(D1Adapter.prototype, 'getAuthorityState').mockResolvedValue({ epoch: 5, primary_db: 'POSTGRES', status: 'STANDBY', id: 1, updated_at: 1 });
+      const env = { ENVIRONMENT: 'production', DB: {} } as unknown as Env;
+      await expect(getActiveDatabase(env)).rejects.toThrow('Production database configuration (HYPERDRIVE) is missing.');
+    });
+
+    it('should throw if authority state demands POSTGRES but HYPERDRIVE is missing (non-prod)', async () => {
+      vi.spyOn(D1Adapter.prototype, 'getAuthorityState').mockResolvedValue({ epoch: 5, primary_db: 'POSTGRES', status: 'STANDBY', id: 1, updated_at: 1 });
+      const env = { DB: {} } as unknown as Env;
+      await expect(getActiveDatabase(env)).rejects.toThrow('Service temporarily unavailable due to database maintenance or failover.');
     });
   });
 
@@ -74,7 +76,7 @@ describe('Database Abstraction Layer', () => {
       const db = new PostgresAdapter('postgres://fake');
       let capturedQueries: string[] = [];
       // Mock withFencedTransaction to just run the callback
-      vi.spyOn(db as any, 'withFencedTransaction').mockImplementation(async (epoch, fn) => {
+      vi.spyOn(db as any, 'withFencedTransaction').mockImplementation(async (epoch: any, fn: any) => {
         const mockClient = {
           query: vi.fn().mockImplementation((q) => {
             capturedQueries.push(q);
