@@ -1,0 +1,16 @@
+﻿name = "temporary--text-sharing-dr"
+main = "temp-verify.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "production"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pastedrop-db"
+database_id = "e24b62a4-ff83-45a7-9082-63d15cd1f1a1"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "ac894692bb3c41399e03410a91da7a17"
