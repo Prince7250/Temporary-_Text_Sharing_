@@ -1,7 +1,8 @@
 import { verifyParity } from '../scripts/dr/verify-parity';
 
-// Simple in-memory rate limiting (max 5 requests per worker isolate)
+// Simple in-memory rate limiting (max 500 requests per worker isolate)
 let requestCount = 0;
+export const resetCounter = () => { requestCount = 0; };
 
 export default {
   async fetch(request: Request, env: any): Promise<Response> {
@@ -11,7 +12,7 @@ export default {
     headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     headers.set('Content-Type', 'application/json');
 
-    if (requestCount > 50) {
+    if (requestCount > 500) {
       return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429, headers });
     }
 
@@ -29,24 +30,29 @@ export default {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
     }
     
-    // Constant-time-ish comparison by hashing both values first
+    // Strict constant-time comparison using bitwise XOR over the hashed buffer
     const encoder = new TextEncoder();
     const provided = await crypto.subtle.digest('SHA-256', encoder.encode(authHeader));
     const expected = await crypto.subtle.digest('SHA-256', encoder.encode(`Bearer ${env.ADMIN_TOKEN}`));
     
-    const providedHex = Array.from(new Uint8Array(provided)).map(b => b.toString(16).padStart(2, '0')).join('');
-    const expectedHex = Array.from(new Uint8Array(expected)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const providedView = new Uint8Array(provided);
+    const expectedView = new Uint8Array(expected);
+    
+    let isDifferent = 0;
+    for (let i = 0; i < expectedView.length; i++) {
+      isDifferent |= providedView[i] ^ expectedView[i];
+    }
 
-    if (providedHex !== expectedHex) {
+    if (isDifferent !== 0) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
     }
     
     // Ignore any request body or arbitrary SQL injected. We only execute the fixed hardcoded function.
     try {
       if (!env.DB) throw new Error("Missing D1 Binding");
-      if (!env.HYPERDRIVE) throw new Error("Missing Hyperdrive Binding");
+      if (!env.HYPERDRIVE_RO) throw new Error("Missing Read-Only Hyperdrive Binding");
 
-      const pgUrl = env.HYPERDRIVE.connectionString;
+      const pgUrl = env.HYPERDRIVE_RO.connectionString;
       const result = await verifyParity(env.DB, pgUrl);
 
       return new Response(JSON.stringify({

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import ParityWorker from '../parity-worker';
+import ParityWorker, { resetCounter } from '../parity-worker';
 import { verifyParity } from '../../scripts/dr/verify-parity';
 
 vi.mock('../../scripts/dr/verify-parity');
@@ -7,14 +7,13 @@ vi.mock('../../scripts/dr/verify-parity');
 describe('Temporary Parity Worker', () => {
   const env = {
     DB: {},
-    HYPERDRIVE: { connectionString: 'postgres://fake' },
+    HYPERDRIVE_RO: { connectionString: 'postgres://fake' },
     ADMIN_TOKEN: 'secret_token_123'
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset rate limit count (we have to hack around the module state for tests, or just deploy it fresh)
-    // Actually, we'll just test a few routes and check headers.
+    resetCounter();
   });
 
   const makeRequest = (method: string, path: string, token: string | null, body: string | null = null) => {
@@ -68,7 +67,7 @@ describe('Temporary Parity Worker', () => {
     expect(data.metrics.missingInPg).toBe(0);
     
     // Ensure verifyParity was called exactly once with the correct safe arguments
-    expect(verifyParity).toHaveBeenCalledWith(env.DB, env.HYPERDRIVE.connectionString);
+    expect(verifyParity).toHaveBeenCalledWith(env.DB, env.HYPERDRIVE_RO.connectionString);
   });
 
   it('6. Returns safe sanitized 500 error on parity mismatch', async () => {
@@ -99,13 +98,22 @@ describe('Temporary Parity Worker', () => {
   });
 
   it('8. Enforces rate limiting', async () => {
-    // Fire 50 requests
-    for (let i = 0; i < 50; i++) {
+    // Fire 500 requests
+    for (let i = 0; i < 500; i++) {
       const req = makeRequest('POST', '/verify-parity', 'wrong_token');
       await ParityWorker.fetch(req, env);
     }
     const req = makeRequest('POST', '/verify-parity', 'wrong_token');
     const res = await ParityWorker.fetch(req, env);
     expect(res.status).toBe(429);
+  });
+
+  it('9. Fails closed if HYPERDRIVE_RO is missing', async () => {
+    const invalidEnv = { ...env, HYPERDRIVE_RO: undefined };
+    const req = makeRequest('POST', '/verify-parity', 'secret_token_123');
+    const res = await ParityWorker.fetch(req, invalidEnv);
+    expect(res.status).toBe(500);
+    const data = await res.json();
+    expect(data.error).toBe('Missing Read-Only Hyperdrive Binding');
   });
 });
