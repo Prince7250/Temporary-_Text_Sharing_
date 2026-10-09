@@ -34,16 +34,32 @@ REVOKE ALL ON SCHEMA public FROM txtli_read_only;
 GRANT CONNECT ON DATABASE postgres TO txtli_read_only;
 GRANT USAGE ON SCHEMA public TO txtli_read_only;
 
--- 4. Explicitly grant SELECT exclusively on required tables
-GRANT SELECT ON pastes TO txtli_read_only;
+-- 4. Explicitly grant SELECT exclusively on non-sensitive tables
 GRANT SELECT ON sync_tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. Establish RLS Table Policies 
--- Check if the policy exists before running this statement!
--- Note: This grants ROW visibility. Column restrictions (e.g. ignoring password_hash) 
--- are enforced by the application-layer verifier, not the database layer.
-CREATE POLICY txtli_read_only_select ON pastes FOR SELECT TO txtli_read_only USING (true);
+-- 5. Revoke direct access to the sensitive 'pastes' table
+REVOKE ALL ON pastes FROM txtli_read_only;
+
+-- 6. Create the Metadata-Only Security Definer View
+-- This view acts as a database-layer projection, converting password_hash into a boolean.
+-- Because it is created by the superuser (Security Definer by default), it intrinsically
+-- bypasses the RLS constraints on 'pastes' when queried, exposing the metadata to the DR worker
+-- without exposing the underlying ciphertext payloads or requiring a dangerous BYPASSRLS grant.
+CREATE OR REPLACE VIEW public.pastes_metadata_vw AS
+SELECT 
+    id, 
+    version, 
+    views_remaining, 
+    expires_at, 
+    (password_hash IS NOT NULL) AS has_password
+FROM public.pastes;
+
+-- 7. Secure the View and Grant Access
+-- Supabase frequently assigns default privileges to public, anon, or authenticated.
+-- We must explicitly revoke these to prevent exposing the view globally.
+REVOKE ALL ON public.pastes_metadata_vw FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.pastes_metadata_vw TO txtli_read_only;
 ```
 
 ## 3. Verify Effective Privileges
