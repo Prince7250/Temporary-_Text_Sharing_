@@ -92,20 +92,39 @@ describe('Outbox Sweeper', () => {
       await runOutboxSweeper(mockEnv);
     }).rejects.toThrow('Outbox sweep completed with 1 failures.');
 
-    // Pg was applied, D1 update threw an error, so it was caught by the try/catch in the loop
     expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalled();
-    // In a future run, it will re-acquire the lease, re-apply idemptotently (ACK), and update D1.
   });
 
-  it('7. Malformed events and operator-visible quarantine', async () => {
-    const malformed = makeEvent(14);
+  it('7. Secret redaction during logging', async () => {
+    const sensitiveError = new Error('postgres://super_secret_user:password123@db.example.com failed to connect');
+    mockD1Adapter.acquireOutboxLeases.mockResolvedValue([makeEvent(14)]);
+    mockPgAdapter.applyOutboxEvent.mockRejectedValue(sensitiveError);
+
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(async () => {
+      await runOutboxSweeper(mockEnv);
+    }).rejects.toThrow('Outbox sweep completed with 1 failures.');
+
+    expect(consoleErrorSpy).toHaveBeenCalled();
+    const logCall = consoleErrorSpy.mock.calls[0][0];
+    const parsedLog = JSON.parse(logCall);
+    
+    expect(parsedLog.error_category).toBe('pg_connection_error');
+    expect(parsedLog.error).toBeUndefined();
+    expect(logCall).not.toContain('super_secret_user');
+    expect(logCall).not.toContain('password123');
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('8. Malformed events and operator-visible quarantine', async () => {
+    const malformed = makeEvent(15);
     malformed.payload = '{ invalid json';
     mockD1Adapter.acquireOutboxLeases.mockResolvedValue([malformed]);
 
-    // JSON.parse throws
     await runOutboxSweeper(mockEnv);
-    // Sweeper catches the JSON error and leaves it in PROCESSING for manual intervention or retry
     expect(mockPgAdapter.applyOutboxEvent).not.toHaveBeenCalled();
-    expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(14, 'QUARANTINED');
+    expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(15, 'QUARANTINED');
   });
 });

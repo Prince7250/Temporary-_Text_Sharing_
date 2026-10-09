@@ -2,6 +2,20 @@ import type { Env } from '../types';
 import { D1Adapter } from '../db/d1';
 import { PostgresAdapter } from '../db/postgres';
 
+function sanitizeError(err: any): string {
+  if (!err) return 'unknown_error';
+  const msg = err.message || String(err);
+  const lowerMsg = msg.toLowerCase();
+  if (lowerMsg.includes('pg authority state unavailable')) return 'pg_authority_unavailable';
+  if (lowerMsg.includes('pg lagging behind')) return 'pg_lagging';
+  if (lowerMsg.includes('configuration conflict')) return 'configuration_conflict';
+  if (lowerMsg.includes('relation') && lowerMsg.includes('does not exist')) return 'pg_schema_error';
+  if (lowerMsg.includes('connect') || lowerMsg.includes('timeout') || lowerMsg.includes('network') || lowerMsg.includes('econnrefused')) return 'pg_connection_error';
+  if (lowerMsg.includes('constraint')) return 'pg_constraint_violation';
+  if (lowerMsg.includes('d1')) return 'd1_adapter_error';
+  return 'database_operation_failed'; // Catch-all for other errors to avoid leaking secrets
+}
+
 export async function runOutboxSweeper(env: Env) {
   if (!env.DB || !env.HYPERDRIVE) return;
 
@@ -82,7 +96,7 @@ export async function runOutboxSweeper(env: Env) {
         component: 'outbox-sweeper',
         event: 'event_failed',
         sequence_id: event.sequence_id,
-        error: err.message || String(err),
+        error_category: sanitizeError(err),
         timestamp: new Date().toISOString()
       }));
       // Leaves it in PROCESSING; it will be retried when lease expires

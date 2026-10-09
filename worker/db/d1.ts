@@ -341,6 +341,6 @@ export class D1Adapter implements DatabaseAdapter {
 
     return res || null;
   }
+  async getPastesBatch(lastId: string, limit: number): Promise<PasteRow[]> { throw new Error('Not implemented'); }
+  async getPastesByIds(ids: string[]): Promise<PasteRow[]> { throw new Error('Not implemented'); }
 }
-
-
