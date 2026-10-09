@@ -162,11 +162,11 @@ export class D1Adapter implements DatabaseAdapter {
     const results = await this.db.batch<PasteRow>([
       this.db.prepare(`
         UPDATE pastes
-        SET views_remaining = CASE WHEN views_remaining IS NOT NULL THEN views_remaining - 1 ELSE NULL END,
+        SET views_remaining = views_remaining - 1,
             version = version + 1
         WHERE id = ?
           AND (expires_at IS NULL OR expires_at > ?)
-          AND (views_remaining IS NULL OR views_remaining > 1)
+          AND views_remaining > 1
           AND (SELECT epoch FROM system_state WHERE id = 1 AND status = 'PRIMARY') = ?
         RETURNING id, content, created_at, expires_at, max_views, views_remaining, version
       `).bind(id, now, expectedEpoch),

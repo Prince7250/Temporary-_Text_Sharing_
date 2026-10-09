@@ -277,7 +277,7 @@ export class PostgresAdapter implements DatabaseAdapter {
       }
 
       // 3. Apply operation
-      if (event.operation === 'CREATE' || event.operation === 'UPDATE_VIEWS') {
+      if (event.operation === 'CREATE') {
         const p = event.payload;
         await client.query(`
           INSERT INTO pastes (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining, version)
@@ -297,6 +297,20 @@ export class PostgresAdapter implements DatabaseAdapter {
         ]);
         
         await client.query('DELETE FROM sync_tombstones WHERE id = $1', [event.pasteId]);
+      } else if (event.operation === 'UPDATE_VIEWS') {
+        const p = event.payload;
+        // If the row is missing entirely, we quarantine the event because we cannot safely insert an incomplete paste row.
+        const updateRes = await client.query(`
+          UPDATE pastes 
+          SET views_remaining = $1, version = $2 
+          WHERE id = $3
+          RETURNING id
+        `, [p.views_remaining, event.paste_version, event.pasteId]);
+        
+        if (updateRes.rowCount === 0) {
+          console.warn(`[sync] UPDATE_VIEWS target missing for paste ${event.pasteId}`);
+          return 'QUARANTINE';
+        }
       } else if (event.operation === 'DELETE') {
         await client.query('INSERT INTO sync_tombstones (id, deleted_at, epoch, version) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET deleted_at = EXCLUDED.deleted_at, epoch = EXCLUDED.epoch, version = EXCLUDED.version', [
           event.pasteId, Math.floor(event.timestamp / 1000), event.epoch, event.paste_version

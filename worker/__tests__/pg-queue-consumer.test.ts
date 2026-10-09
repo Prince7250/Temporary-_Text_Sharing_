@@ -102,4 +102,67 @@ describe('PG Queue Consumer (D1 -> PG)', () => {
     expect(mockRetry).toHaveBeenCalled();
   });
 
+
+  it('6. Password protection metadata replicates correctly', async () => {
+    const pasteId = 'paste-pwd';
+    const payloadObj = {
+      id: pasteId,
+      content: 'enc_content',
+      created_at: 1000,
+      password_hash: 'hash_123',
+      password_salt: 'salt_123',
+      version: 1
+    };
+
+    const d1Event = {
+      version: 1,
+      source: 'D1',
+      sequence_id: 6,
+      operation: 'CREATE',
+      pasteId,
+      payload: payloadObj,
+      epoch: 1,
+      paste_version: 1,
+      timestamp: Date.now()
+    };
+
+    mockPgAdapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    mockPgAdapter.applyOutboxEvent.mockResolvedValue('ACK');
+
+    await processEvent(d1Event);
+
+    const applyEvent = mockPgAdapter.applyOutboxEvent.mock.calls[0][0];
+    expect(applyEvent.payload.password_hash).toBe('hash_123');
+    expect(applyEvent.payload.password_salt).toBe('salt_123');
+  });
+  it('7. UPDATE_VIEWS uses a safe update path and does not overwrite content', async () => {
+    const pasteId = 'paste-views';
+    const payloadObj = {
+      views_remaining: 5,
+      version: 2
+    };
+
+    const d1Event = {
+      version: 1,
+      source: 'D1',
+      sequence_id: 7,
+      operation: 'UPDATE_VIEWS',
+      pasteId,
+      payload: payloadObj,
+      epoch: 1,
+      paste_version: 2,
+      timestamp: Date.now()
+    };
+
+    mockPgAdapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    mockPgAdapter.applyOutboxEvent.mockResolvedValue('ACK');
+
+    await processEvent(d1Event);
+
+    const applyEvent = mockPgAdapter.applyOutboxEvent.mock.calls[0][0];
+    expect(applyEvent.operation).toBe('UPDATE_VIEWS');
+    expect(applyEvent.payload.views_remaining).toBe(5);
+    expect(applyEvent.payload.version).toBe(2);
+    expect(applyEvent.payload.content).toBeUndefined();
+  });
 });

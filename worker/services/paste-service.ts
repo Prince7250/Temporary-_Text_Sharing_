@@ -225,6 +225,10 @@ export async function unlockPaste(
   const isValid = await comparePassword(password, row.password_hash, row.password_salt);
   if (!isValid) return { error: 'Incorrect password.', status: 401 };
 
+  if (row.views_remaining === null) {
+    return buildDecryptedResponse(row, env);
+  }
+
   let updatedRow: PasteRow | null = null;
 
   try {
