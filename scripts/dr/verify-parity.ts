@@ -38,8 +38,8 @@ export async function verifyParity(d1Db: any, pgConnectionString: string) {
   // 2. Fetch PG active pastes + tombstones safely
   const pgQuery = `
     SELECT id, version, views_remaining, expires_at,
-           CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END as has_password
-    FROM pastes
+           (CASE WHEN has_password = true THEN 1 ELSE 0 END) as has_password
+    FROM pastes_metadata_vw
     UNION ALL
     SELECT id, version, NULL as views_remaining, NULL as expires_at, 0 as has_password
     FROM sync_tombstones

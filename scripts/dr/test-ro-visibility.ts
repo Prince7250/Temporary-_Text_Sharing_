@@ -44,7 +44,7 @@ async function main() {
     console.log(`Identity verified: ${roleName} (BYPASSRLS: ${hasBypassRls})`);
     console.log('Querying row counts...');
     
-    const pastesRes = await client.query('SELECT count(*) FROM pastes');
+    const pastesRes = await client.query('SELECT count(*) FROM pastes_metadata_vw');
     const systemStateRes = await client.query('SELECT count(*) FROM system_state');
     const tombstonesRes = await client.query('SELECT count(*) FROM sync_tombstones');
 
@@ -55,19 +55,17 @@ async function main() {
     console.log('\n--- Row Visibility Results ---');
     console.log(`Role:         ${roleName}`);
     console.log(`BYPASSRLS:    ${hasBypassRls}`);
-    console.log(`pastes:       ${pastesCount}`);
+    console.log(`pastes_metadata_vw:       ${pastesCount}`);
     console.log(`sync_tombstones:   ${tombstonesCount}`);
     console.log(`system_state: ${systemStateCount}`);
     console.log('------------------------------\n');
 
     if (pastesCount === 0) {
-      console.warn('WARNING: `pastes` count is 0.');
-      console.warn('This is highly likely caused by missing BYPASSRLS on the `txtli_read_only` role.');
-      console.warn('Supabase enables Row Level Security (RLS) on tables. Because `txtli_read_only`');
-      console.warn('does not own the table and has no explicitly configured RLS policies, the default-deny');
-      console.warn('behavior hides all rows from this user, despite having SELECT privileges.');
+      console.warn('WARNING: `pastes_metadata_vw` count is 0.');
+      console.warn('This might mean the table is actually empty, or that the view is not configured');
+      console.warn('correctly as a security definer bypassing underlying RLS.');
     } else {
-      console.log('SUCCESS: The role can successfully bypass RLS and view rows.');
+      console.log('SUCCESS: The role can successfully view metadata rows.');
     }
 
   } catch (err: any) {
