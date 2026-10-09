@@ -7,9 +7,9 @@ To eliminate this residual risk, the Cloudflare Tenant Administrator must provis
 
 ## 1. Database Privilege Architecture
 The `verify-parity.ts` script strictly requires:
-- `CONNECT` to the `pastedrop` database.
+- `CONNECT` to the `postgres` database.
 - `USAGE` on the `public` schema.
-- `SELECT` on `pastes`, `tombstones`, and `system_state`.
+- `SELECT` on `pastes_metadata_vw`, `sync_tombstones`, and `system_state`.
 
 It actively **DOES NOT** require:
 - `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`
@@ -17,7 +17,7 @@ It actively **DOES NOT** require:
 - Ownership or Superuser rights.
 
 ## 2. Administrator Execution Script
-The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cluster via a secure internal bastion (e.g. `psql -h <host> -U postgres -d pastedrop`) and execute the following commands. 
+The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cluster via a secure internal bastion (e.g. `psql -h <host> -U postgres -d postgres`) or use the Supabase Dashboard SQL Editor, and execute the following commands. 
 
 **WARNING:** Do not paste the generated password in chat or commit it to source control. Generate it securely (e.g., `openssl rand -hex 24`).
 
