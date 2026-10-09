@@ -2,7 +2,8 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=gradient&customColorList=12,20,24&text=Txtli&fontSize=78&fontColor=ffffff&fontAlignY=36&animation=fadeIn&desc=Anonymous%20%C2%B7%20Temporary%20%C2%B7%20Fast&descSize=20&descAlignY=58" alt="Txtli banner" width="100%" />
 
-<a href="https://github.com/Prince7250/txtli">
+<!-- <a href="https://github.com/Prince7250/txtli"> -->
+<a href="https://txtli.in/">
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&pause=1200&color=F38020&center=true&vCenter=true&width=640&lines=Write+text.;Pick+an+expiry.;Get+a+link.;It+disappears+on+its+own." alt="Write text. Pick an expiry. Get a link. It disappears on its own." />
 </a>
 
