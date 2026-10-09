@@ -29,7 +29,20 @@ async function main() {
     console.log('Connecting to PostgreSQL...');
     await client.connect();
 
-    console.log('Connected. Querying row counts...');
+    console.log('Connected. Verifying identity...');
+    const userRes = await client.query('SELECT current_user');
+    const roleName = userRes.rows[0].current_user;
+    
+    if (roleName !== 'txtli_read_only') {
+      console.error(`FATAL: Authenticated as '${roleName}', but expected 'txtli_read_only'.`);
+      process.exit(1);
+    }
+
+    const rlsRes = await client.query('SELECT rolbypassrls FROM pg_roles WHERE rolname = $1', [roleName]);
+    const hasBypassRls = rlsRes.rows[0]?.rolbypassrls || false;
+    
+    console.log(`Identity verified: ${roleName} (BYPASSRLS: ${hasBypassRls})`);
+    console.log('Querying row counts...');
     
     const pastesRes = await client.query('SELECT count(*) FROM pastes');
     const systemStateRes = await client.query('SELECT count(*) FROM system_state');
@@ -40,6 +53,8 @@ async function main() {
     const tombstonesCount = parseInt(tombstonesRes.rows[0].count, 10);
 
     console.log('\n--- Row Visibility Results ---');
+    console.log(`Role:         ${roleName}`);
+    console.log(`BYPASSRLS:    ${hasBypassRls}`);
     console.log(`pastes:       ${pastesCount}`);
     console.log(`tombstones:   ${tombstonesCount}`);
     console.log(`system_state: ${systemStateCount}`);
