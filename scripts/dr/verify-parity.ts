@@ -4,6 +4,11 @@ import { PostgresAdapter } from '../../worker/db/postgres';
 // Note: This script is intended to be run in staging to verify D1/PG parity.
 // It is the approved mechanism for production comparison once PG credentials 
 // are safely exposed to a read-only operator terminal.
+//
+// SCHEMA ASSUMPTIONS:
+// - `pastes` table exists with columns: id, version, views_remaining, expires_at, password_hash
+// - `tombstones` table exists with columns: paste_id, version
+// - `system_state` table exists with columns: id, epoch, primary_db, status
 
 export async function verifyParity(d1Db: any, pgConnectionString: string) {
   const d1Adapter = new D1Adapter(d1Db);
@@ -86,4 +91,11 @@ export async function verifyParity(d1Db: any, pgConnectionString: string) {
     success: missingInPg === 0 && missingInD1 === 0 && versionMismatches === 0 && viewMismatches === 0 && passwordMismatches === 0,
     metrics: { missingInPg, missingInD1, versionMismatches, viewMismatches, passwordMismatches }
   };
+}
+
+if (require.main === module) {
+  // If invoked directly, we expect a wrapper or proxy to provide the D1 interface
+  // For actual execution, this script requires a Node.js D1 proxy or REST client injection.
+  console.error('[Parity] Standalone execution requires dependency injection of D1 binding. See PRODUCTION_PARITY_RUNBOOK.md');
+  process.exit(1);
 }
