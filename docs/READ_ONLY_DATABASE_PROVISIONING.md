@@ -46,7 +46,7 @@ REVOKE ALL ON pastes FROM txtli_read_only;
 -- Because it is created by the superuser (Security Definer by default), it intrinsically
 -- bypasses the RLS constraints on 'pastes' when queried, exposing the metadata to the DR worker
 -- without exposing the underlying ciphertext payloads or requiring a dangerous BYPASSRLS grant.
-CREATE OR REPLACE VIEW public.pastes_metadata_vw AS
+CREATE VIEW public.pastes_metadata_vw AS
 SELECT 
     id, 
     version, 
