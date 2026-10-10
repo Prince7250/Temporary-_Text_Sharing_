@@ -21,6 +21,11 @@ The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cl
 
 **WARNING:** Do not paste the generated password in chat or commit it to source control. Generate it securely (e.g., `openssl rand -hex 24`).
 
+**CRITICAL WARNING - METADATA EXPOSURE ACCEPTANCE:**
+Because this view will be owned by the Supabase `postgres` superuser, it will act as a SECURITY DEFINER and inherently bypass all Row-Level Security (RLS) on `public.pastes`. This means the view will expose the metadata (`id`, `version`, `views_remaining`, `expires_at`, `has_password`) for **ALL rows** in the database to `txtli_read_only`. You must explicitly accept this global metadata exposure before proceeding. Note: `content`, `password_hash`, and `password_salt` will **never** be exposed.
+
+**CRITICAL:** If `pastes_metadata_vw` already exists, **STOP**. Do not proceed. Do not automatically overwrite it.
+
 ```sql
 -- 1. Create the dedicated login role with NOINHERIT to prevent accidental privilege escalation
 -- Use a secure environment variable or vault for the password.
@@ -38,14 +43,12 @@ GRANT USAGE ON SCHEMA public TO txtli_read_only;
 GRANT SELECT ON sync_tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. Revoke direct access to the sensitive 'pastes' table
-REVOKE ALL ON pastes FROM txtli_read_only;
+-- 5. Revoke direct access to the sensitive 'pastes' table AND explicitly revoke column privileges
+REVOKE ALL ON public.pastes FROM txtli_read_only;
+REVOKE SELECT (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining, version) ON public.pastes FROM txtli_read_only;
 
 -- 6. Create the Metadata-Only Security Definer View
--- This view acts as a database-layer projection, converting password_hash into a boolean.
--- Because it is created by the superuser (Security Definer by default), it intrinsically
--- bypasses the RLS constraints on 'pastes' when queried, exposing the metadata to the DR worker
--- without exposing the underlying ciphertext payloads or requiring a dangerous BYPASSRLS grant.
+-- Use CREATE VIEW (not OR REPLACE) to ensure we do not blindly overwrite existing custom definitions.
 CREATE VIEW public.pastes_metadata_vw AS
 SELECT 
     id, 
@@ -56,26 +59,62 @@ SELECT
 FROM public.pastes;
 
 -- 7. Secure the View and Grant Access
--- Supabase frequently assigns default privileges to public, anon, or authenticated.
--- We must explicitly revoke these to prevent exposing the view globally.
 REVOKE ALL ON public.pastes_metadata_vw FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.pastes_metadata_vw TO txtli_read_only;
 ```
 
-## 3. Verify Effective Privileges
-The administrator should verify the effective privileges before handing off the credentials. Do not use `SET ROLE` inside the Superuser SQL editor as failures can leave the session downgraded.
+## 3. Verify Effective Privileges (Catalog Inspection)
+Execute these queries to mathematically prove the privileges:
 
-Instead, execute the safe local validation script in your authorized terminal using the exact read-only credentials:
+```sql
+-- 1. Verify View Ownership, Security Invoker, and Columns
+SELECT c.relname as viewname, a.rolname as viewowner, c.reloptions, pg_get_viewdef(c.oid) as definition
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_authid a ON a.oid = c.relowner
+WHERE n.nspname = 'public' AND c.relname = 'pastes_metadata_vw';
+
+-- 2. Verify 'txtli_read_only' CANNOT query 'pastes' directly (Expected: false)
+SELECT has_table_privilege('txtli_read_only', 'public.pastes', 'SELECT') AS can_select_pastes;
+
+-- 3. Verify exact sensitive columns are blocked (Expected: false, false, false)
+SELECT 
+    has_column_privilege('txtli_read_only', 'public.pastes', 'content', 'SELECT') as can_read_content,
+    has_column_privilege('txtli_read_only', 'public.pastes', 'password_hash', 'SELECT') as can_read_hash,
+    has_column_privilege('txtli_read_only', 'public.pastes', 'password_salt', 'SELECT') as can_read_salt;
+
+-- 4. Verify PUBLIC/anon/authenticated cannot query the view (Expected: false, false, false)
+SELECT 
+    has_table_privilege('PUBLIC', 'public.pastes_metadata_vw', 'SELECT') as public_can_select,
+    has_table_privilege('anon', 'public.pastes_metadata_vw', 'SELECT') as anon_can_select,
+    has_table_privilege('authenticated', 'public.pastes_metadata_vw', 'SELECT') as auth_can_select;
+```
+
+## 4. Local Empirical Verification
+The administrator should empirically verify the runtime security boundary. Do not use `SET ROLE` inside the Superuser SQL editor as failures can leave the session downgraded.
+
+**Security Constraints:**
+- Never print or request database passwords in chat.
+- Never log connection strings, paste contents, ciphertext, password hashes, or salts.
+- Do not claim that the test passed unless you have physically executed it.
 
 *(Windows PowerShell)*
 ```powershell
-$env:PG_RO_URL="postgresql://txtli_read_only:<PASSWORD>@db.mrdbfqqwzvnbfyivmbmh.supabase.co:5432/postgres"
+# Ensure you set this privately, outside of chat or logs.
+# $env:PG_RO_URL="postgresql://txtli_read_only:<PASSWORD>@db.mrdbfqqwzvnbfyivmbmh.supabase.co:5432/postgres"
 npx tsx scripts/dr/test-ro-visibility.ts
 ```
 
-If the row counts return values greater than 0, the RLS policy is successfully engaged.
+If executed correctly, the script will actively confirm it is blocked from selecting `content` and `password_hash`, while successfully outputting a row count for `pastes_metadata_vw`.
 
-## 4. Securely Provisioning the `HYPERDRIVE_RO` Binding
+## 5. Rollback Procedure
+If verification fails, execute the following safe rollback in the Supabase Dashboard SQL Editor:
+```sql
+DROP VIEW IF EXISTS public.pastes_metadata_vw;
+-- Note: Do NOT execute a GRANT SELECT ON public.pastes TO txtli_read_only.
+```
+
+## 6. Securely Provisioning the `HYPERDRIVE_RO` Binding
 **CRITICAL SECURITY REQUIREMENT:** Do not use `wrangler hyperdrive create --connection-string="..."` in the local terminal. Command-line flags are exposed to `process.argv` and can be captured by system monitoring daemons, shell histories, or crash dumps.
 
 To provision the Hyperdrive configuration securely:
@@ -87,5 +126,5 @@ To provision the Hyperdrive configuration securely:
 6. Save the configuration and copy the resulting **Hyperdrive ID**.
 7. Assign this ID to the `HYPERDRIVE_RO` binding in `wrangler-parity.toml`.
 
-## 5. Security Validation Guarantees
+## 7. Security Validation Guarantees
 If `HYPERDRIVE_RO` is missing or accidentally points to an invalid credential, the Temporary Parity Worker is hard-coded to **FAIL CLOSED** (`500 Missing Read-Only Hyperdrive Binding`). It natively refuses to fallback to the production `HYPERDRIVE` binding, ensuring that accidental write-credential bleed is structurally impossible.
