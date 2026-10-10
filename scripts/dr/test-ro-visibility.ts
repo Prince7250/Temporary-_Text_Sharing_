@@ -68,6 +68,31 @@ async function main() {
       console.log('SUCCESS: The role can successfully view metadata rows.');
     }
 
+    console.log('\n--- Negative Access Testing ---');
+    try {
+      await client.query('SELECT content FROM pastes LIMIT 1');
+      console.error('FATAL EXPOSURE: The read-only role successfully queried `content` from `pastes`. The database is vulnerable!');
+      process.exit(1);
+    } catch (e: any) {
+      if (e.message.includes('permission denied')) {
+        console.log('SUCCESS: Direct access to `content` was correctly denied by the database.');
+      } else {
+        console.error('UNEXPECTED ERROR during negative testing:', e.message);
+      }
+    }
+
+    try {
+      await client.query('SELECT password_hash FROM pastes LIMIT 1');
+      console.error('FATAL EXPOSURE: The read-only role successfully queried `password_hash` from `pastes`. The database is vulnerable!');
+      process.exit(1);
+    } catch (e: any) {
+      if (e.message.includes('permission denied')) {
+        console.log('SUCCESS: Direct access to `password_hash` was correctly denied by the database.');
+      } else {
+        console.error('UNEXPECTED ERROR during negative testing:', e.message);
+      }
+    }
+
   } catch (err: any) {
     console.error('Database connection or query failed:', err.message);
   } finally {
