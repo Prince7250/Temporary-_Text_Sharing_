@@ -83,6 +83,7 @@ Execute these queries to mathematically prove the privileges:
 
 ```sql
 -- 1. Verify View Ownership, Security Invoker, and Columns
+-- (Expected: viewowner = txtli_view_owner, definition matches exactly 5 columns)
 SELECT c.relname as viewname, a.rolname as viewowner, c.reloptions, pg_get_viewdef(c.oid) as definition
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -128,6 +129,9 @@ If verification fails, execute the following safe rollback in the Supabase Dashb
 BEGIN;
 DROP VIEW IF EXISTS public.pastes_metadata_vw;
 DROP POLICY IF EXISTS txtli_view_owner_select ON public.pastes;
+REVOKE ALL ON public.pastes FROM txtli_view_owner;
+REVOKE ALL ON SCHEMA public FROM txtli_view_owner;
+REVOKE ALL ON DATABASE postgres FROM txtli_view_owner;
 DROP ROLE IF EXISTS txtli_view_owner;
 COMMIT;
 -- Note: Do NOT execute a GRANT SELECT ON public.pastes TO txtli_read_only.
