@@ -21,8 +21,8 @@ The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cl
 
 **WARNING:** Do not paste the generated password in chat or commit it to source control. Generate it securely (e.g., `openssl rand -hex 24`).
 
-**CRITICAL WARNING - METADATA EXPOSURE ACCEPTANCE:**
-Because this view will be owned by the Supabase `postgres` superuser, it will act as a SECURITY DEFINER and inherently bypass all Row-Level Security (RLS) on `public.pastes`. This means the view will expose the metadata (`id`, `version`, `views_remaining`, `expires_at`, `has_password`) for **ALL rows** in the database to `txtli_read_only`. You must explicitly accept this global metadata exposure before proceeding. Note: `content`, `password_hash`, and `password_salt` will **never** be exposed.
+**METADATA EXPOSURE ACCEPTANCE:**
+Because this view operates as a SECURITY DEFINER under the dedicated `txtli_view_owner` role (which possesses an RLS policy granting visibility to all rows), it will expose the metadata (`id`, `version`, `views_remaining`, `expires_at`, `has_password`) for **ALL rows** in the database to `txtli_read_only`. You must explicitly accept this global metadata exposure before proceeding, as the parity verifier intrinsically requires access to all rows to detect drift. Note: `content`, `password_hash`, and `password_salt` will **never** be exposed.
 
 **CRITICAL:** If `pastes_metadata_vw` already exists, **STOP**. Do not proceed. Do not automatically overwrite it.
 
@@ -31,24 +31,34 @@ Because this view will be owned by the Supabase `postgres` superuser, it will ac
 -- Use a secure environment variable or vault for the password.
 CREATE ROLE txtli_read_only WITH LOGIN NOINHERIT PASSWORD 'REPLACE_WITH_SECURE_PASSWORD';
 
--- 2. Revoke any default database permissions
-REVOKE ALL ON DATABASE postgres FROM txtli_read_only;
-REVOKE ALL ON SCHEMA public FROM txtli_read_only;
+-- 2. Create a dedicated NOLOGIN role to safely own the metadata view
+CREATE ROLE txtli_view_owner WITH NOLOGIN NOINHERIT;
 
--- 3. Grant connection and schema traversal
+-- 3. Revoke any default database permissions from both roles
+REVOKE ALL ON DATABASE postgres FROM txtli_read_only, txtli_view_owner;
+REVOKE ALL ON SCHEMA public FROM txtli_read_only, txtli_view_owner;
+
+-- 4. Grant schema usage
 GRANT CONNECT ON DATABASE postgres TO txtli_read_only;
-GRANT USAGE ON SCHEMA public TO txtli_read_only;
+GRANT USAGE ON SCHEMA public TO txtli_read_only, txtli_view_owner;
 
--- 4. Explicitly grant SELECT exclusively on non-sensitive tables
+-- 5. Explicitly grant SELECT exclusively on non-sensitive tables to the reader
 GRANT SELECT ON sync_tombstones TO txtli_read_only;
 GRANT SELECT ON system_state TO txtli_read_only;
 
--- 5. Revoke direct access to the sensitive 'pastes' table AND explicitly revoke column privileges
+-- 6. Revoke direct access to the sensitive 'pastes' table from the reader
 REVOKE ALL ON public.pastes FROM txtli_read_only;
 REVOKE SELECT (id, content, created_at, expires_at, password_hash, password_salt, max_views, views_remaining, version) ON public.pastes FROM txtli_read_only;
 
--- 6. Create the Metadata-Only Security Definer View
--- Use CREATE VIEW (not OR REPLACE) to ensure we do not blindly overwrite existing custom definitions.
+-- 7. Grant the view owner strict SELECT access to 'pastes'
+GRANT SELECT ON public.pastes TO txtli_view_owner;
+
+-- 8. Create a dedicated RLS policy for the view owner to read all rows safely
+CREATE POLICY txtli_view_owner_select ON public.pastes 
+    FOR SELECT TO txtli_view_owner USING (true);
+
+-- 9. Create the Metadata-Only View
+-- Created as the superuser but subsequently transferred to the dedicated owner.
 CREATE VIEW public.pastes_metadata_vw AS
 SELECT 
     id, 
@@ -58,7 +68,12 @@ SELECT
     (password_hash IS NOT NULL) AS has_password
 FROM public.pastes;
 
--- 7. Secure the View and Grant Access
+-- 10. Transfer View Ownership
+-- By transferring ownership to txtli_view_owner, the view acts as a Security Definer 
+-- running under a least-privilege NOLOGIN role rather than the superuser.
+ALTER VIEW public.pastes_metadata_vw OWNER TO txtli_view_owner;
+
+-- 11. Secure the View and Grant Access
 REVOKE ALL ON public.pastes_metadata_vw FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.pastes_metadata_vw TO txtli_read_only;
 ```
@@ -110,7 +125,11 @@ If executed correctly, the script will actively confirm it is blocked from selec
 ## 5. Rollback Procedure
 If verification fails, execute the following safe rollback in the Supabase Dashboard SQL Editor:
 ```sql
+BEGIN;
 DROP VIEW IF EXISTS public.pastes_metadata_vw;
+DROP POLICY IF EXISTS txtli_view_owner_select ON public.pastes;
+DROP ROLE IF EXISTS txtli_view_owner;
+COMMIT;
 -- Note: Do NOT execute a GRANT SELECT ON public.pastes TO txtli_read_only.
 ```
 
