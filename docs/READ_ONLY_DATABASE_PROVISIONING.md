@@ -22,9 +22,9 @@ The Cloudflare Tenant/DB Administrator must connect to the primary PostgreSQL cl
 **WARNING:** Do not paste the generated password in chat or commit it to source control. Generate it securely (e.g., `openssl rand -hex 24`).
 
 **METADATA EXPOSURE ACCEPTANCE:**
-Because this view operates as a SECURITY DEFINER under the dedicated `txtli_view_owner` role (which possesses an RLS policy granting visibility to all rows), it will expose the metadata (`id`, `version`, `views_remaining`, `expires_at`, `has_password`) for **ALL rows** in the database to `txtli_read_only`. You must explicitly accept this global metadata exposure before proceeding, as the parity verifier intrinsically requires access to all rows to detect drift. Note: `content`, `password_hash`, and `password_salt` will **never** be exposed.
+The design relies on PostgreSQL's default view permission semantics (i.e. `security_invoker=false`, conceptually a 'security definer' tied to the view's owner). Because this view operates under the dedicated `txtli_view_owner` role (which possesses an RLS policy granting visibility to all rows), it explicitly exposes the metadata (`id`, `version`, `views_remaining`, `expires_at`, `has_password`) for **ALL rows** in the database to `txtli_read_only`. You must explicitly accept this global metadata exposure before proceeding, as the parity verifier intrinsically requires access to all rows to detect drift. Note: `content`, `password_hash`, and `password_salt` will **never** be exposed.
 
-**CRITICAL:** If `pastes_metadata_vw` already exists, **STOP**. Do not proceed. Do not automatically overwrite it.
+**CRITICAL:** If `pastes_metadata_vw` or `txtli_view_owner` already exists, **STOP**. Do not proceed. Do not automatically overwrite them.
 
 ```sql
 -- 1. Create the dedicated login role with NOINHERIT to prevent accidental privilege escalation
@@ -71,7 +71,10 @@ FROM public.pastes;
 -- 10. Transfer View Ownership
 -- By transferring ownership to txtli_view_owner, the view acts as a Security Definer 
 -- running under a least-privilege NOLOGIN role rather than the superuser.
+-- This transfer requires temporary CREATE privileges on the schema.
+GRANT CREATE ON SCHEMA public TO txtli_view_owner;
 ALTER VIEW public.pastes_metadata_vw OWNER TO txtli_view_owner;
+REVOKE CREATE ON SCHEMA public FROM txtli_view_owner;
 
 -- 11. Secure the View and Grant Access
 REVOKE ALL ON public.pastes_metadata_vw FROM PUBLIC, anon, authenticated;
@@ -99,11 +102,18 @@ SELECT
     has_column_privilege('txtli_read_only', 'public.pastes', 'password_hash', 'SELECT') as can_read_hash,
     has_column_privilege('txtli_read_only', 'public.pastes', 'password_salt', 'SELECT') as can_read_salt;
 
--- 4. Verify PUBLIC/anon/authenticated cannot query the view (Expected: false, false, false)
-SELECT 
-    has_table_privilege('PUBLIC', 'public.pastes_metadata_vw', 'SELECT') as public_can_select,
-    has_table_privilege('anon', 'public.pastes_metadata_vw', 'SELECT') as anon_can_select,
-    has_table_privilege('authenticated', 'public.pastes_metadata_vw', 'SELECT') as auth_can_select;
+-- 4. Verify PUBLIC/anon/authenticated cannot query the view (Expected: 0 rows returned)
+SELECT c.relname,
+       COALESCE(r.rolname, 'PUBLIC') AS grantee,
+       a.privilege_type
+FROM pg_class c
+JOIN LATERAL aclexplode(c.relacl) a ON true
+LEFT JOIN pg_roles r ON a.grantee = r.oid
+WHERE c.relname = 'pastes_metadata_vw'
+  AND (r.rolname IN ('anon', 'authenticated') OR a.grantee = 0);
+
+-- 5. Verify temporary schema CREATE privilege was revoked (Expected: false)
+SELECT has_schema_privilege('txtli_view_owner', 'public', 'CREATE') AS has_create;
 ```
 
 ## 4. Local Empirical Verification
@@ -121,7 +131,7 @@ The administrator should empirically verify the runtime security boundary. Do no
 npx tsx scripts/dr/test-ro-visibility.ts
 ```
 
-If executed correctly, the script will actively confirm it is blocked from selecting `content` and `password_hash`, while successfully outputting a row count for `pastes_metadata_vw`.
+If executed correctly, the script will actively prove `current_user` is `txtli_read_only`, confirm it is explicitly blocked from selecting `content`, `password_hash`, and `password_salt`, and successfully output a row count for `pastes_metadata_vw`.
 
 ## 5. Rollback Procedure
 If verification fails, execute the following safe rollback in the Supabase Dashboard SQL Editor:
