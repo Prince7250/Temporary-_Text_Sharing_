@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useSEO } from '../hooks/useSEO';
 import { trackEvent } from '../lib/analytics';
@@ -8,6 +8,7 @@ import { ViewLimitSelector } from '../components/ViewLimitSelector';
 import { PasswordSelector } from '../components/PasswordSelector';
 import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
+import { EditConfirmDialog } from '../components/EditConfirmDialog';
 import { useCreatePaste } from '../hooks/useCreatePaste';
 import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from '../config/app';
 import type { ExpirationValue, ViewLimitValue } from '../config/app';
@@ -32,6 +33,10 @@ export function HomePage() {
   const shouldRestoreDraft = location.pathname === '/' && navType === 'POP';
   const activeState = (isCreatorRoute || shouldRestoreDraft) ? creatorStore.get() : null;
 
+  // Track if user navigated back to '/' after creating a paste, requiring confirmation
+  const returningCreatedPasteId = (location.pathname === '/' && navType === 'POP' && activeState?.id) ? activeState.id : null;
+  const [pendingReturnPasteId, setPendingReturnPasteId] = useState<string | null>(returningCreatedPasteId);
+
   const [content, setContent] = useState(activeState?.content || '');
   const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
   const [viewLimit, setViewLimit] = useState<ViewLimitValue>(activeState?.viewLimit !== undefined ? activeState.viewLimit : DEFAULT_VIEW_LIMIT);
@@ -40,13 +45,24 @@ export function HomePage() {
   const [editorError, setEditorError] = useState<string | null>(null);
   
   const { create, loading, error, reset } = useCreatePaste();
+  const isSubmittingRef = useRef(false);
 
   const result = (isCreatorRoute && activeState && activeState.id) ? { id: activeState.id, expiresAt: activeState.expiresAt } : null;
   const isCreated = !!result;
 
-  // Sync draft to store so it survives navigations to other pages (like /faq)
+  // Synchronize pending confirmation state if navigation or activeState changes
   useEffect(() => {
-    if (!isCreated && location.pathname === '/') {
+    if (location.pathname === '/' && navType === 'POP' && activeState?.id) {
+      setPendingReturnPasteId(activeState.id);
+    } else if (location.pathname !== '/') {
+      setPendingReturnPasteId(null);
+    }
+  }, [location.pathname, navType, activeState?.id]);
+
+  // Sync draft to store so it survives navigations to other pages (like /faq),
+  // but only when not currently presenting a back-button confirmation for an existing paste
+  useEffect(() => {
+    if (!isCreated && location.pathname === '/' && !pendingReturnPasteId) {
       creatorStore.set({
         id: '', // Empty ID signifies a draft
         content,
@@ -56,7 +72,7 @@ export function HomePage() {
         viewLimit
       });
     }
-  }, [content, expiration, password, viewLimit, isCreated, location.pathname]);
+  }, [content, expiration, password, viewLimit, isCreated, location.pathname, pendingReturnPasteId]);
 
   // Handle clearing state when navigating to home via PUSH (e.g. clicking logo)
   useEffect(() => {
@@ -69,6 +85,7 @@ export function HomePage() {
         setPassword('');
         setShowQr(false);
         setEditorError(null);
+        setPendingReturnPasteId(null);
         reset();
       }
     }
@@ -80,25 +97,46 @@ export function HomePage() {
   const isPasswordInvalid = password.length > 0 && password.length < 8;
 
   const handleCreate = useCallback(async () => {
-    if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
-    const data = await create(content, expiration, password, viewLimit);
-    if (data) {
-      trackEvent('paste_created', { expiration, has_password: password.length > 0, has_view_limit: viewLimit !== null });
-      creatorStore.set({
-        id: data.id,
-        content,
-        expiration,
-        expiresAt: data.expiresAt,
-        isProtected: password.length > 0,
-        viewLimit
-      });
-      navigate(`/${data.id}`);
+    if (isEmpty || isOverLimit || isPasswordInvalid || loading || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    try {
+      const data = await create(content, expiration, password, viewLimit);
+      if (data) {
+        trackEvent('paste_created', { expiration, has_password: password.length > 0, has_view_limit: viewLimit !== null });
+        creatorStore.set({
+          id: data.id,
+          content,
+          expiration,
+          expiresAt: data.expiresAt,
+          isProtected: password.length > 0,
+          viewLimit
+        });
+        navigate(`/${data.id}`);
+      }
+    } finally {
+      isSubmittingRef.current = false;
     }
   }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, viewLimit, create, navigate]);
 
+  const handleEditText = useCallback(() => {
+    if (activeState) {
+      creatorStore.set({
+        ...activeState,
+        id: '' // Clears the created paste ID, converting it to an editable draft
+      });
+    }
+    setPendingReturnPasteId(null);
+  }, [activeState]);
+
+  const handleKeepExisting = useCallback(() => {
+    if (pendingReturnPasteId) {
+      navigate(`/${pendingReturnPasteId}`);
+    }
+  }, [pendingReturnPasteId, navigate]);
+
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
-    navigate(-1);
+    navigate('/');
   }, [navigate]);
 
   const handleContentChange = useCallback((value: string) => {
@@ -113,7 +151,7 @@ export function HomePage() {
         <TextEditor 
           value={content} 
           onChange={handleContentChange} 
-          disabled={loading || isCreated} 
+          disabled={loading || isCreated || !!pendingReturnPasteId} 
           onSubmit={handleCreate} 
           onError={setEditorError}
         />
@@ -202,6 +240,13 @@ export function HomePage() {
             onClose={() => setShowQr(false)}
           />
         </Suspense>
+      )}
+
+      {pendingReturnPasteId && (
+        <EditConfirmDialog
+          onEditText={handleEditText}
+          onKeepExisting={handleKeepExisting}
+        />
       )}
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
