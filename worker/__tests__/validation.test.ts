@@ -51,6 +51,15 @@ describe('validateExpiration', () => {
     expect(validateExpiration(123).valid).toBe(false);
     expect(validateExpiration(null).valid).toBe(false);
   });
+
+  it('rejects prototype properties as expiration values (prototype-chain defense)', () => {
+    const prototypeKeys = ['toString', 'valueOf', 'constructor', '__proto__', 'hasOwnProperty', 'isPrototypeOf'];
+    for (const key of prototypeKeys) {
+      const res = validateExpiration(key);
+      expect(res.valid).toBe(false);
+      expect(res.error).toContain('Invalid expiration value.');
+    }
+  });
 });
 
 describe('validateId', () => {

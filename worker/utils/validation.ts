@@ -18,7 +18,7 @@ export function validateExpiration(expiration: unknown): { valid: boolean; error
   if (typeof expiration !== 'string') {
     return { valid: false, error: 'Expiration must be a string.' };
   }
-  if (!(expiration in VALID_EXPIRATIONS)) {
+  if (!Object.prototype.hasOwnProperty.call(VALID_EXPIRATIONS, expiration)) {
     return { valid: false, error: `Invalid expiration value. Valid options: ${Object.keys(VALID_EXPIRATIONS).join(', ')}` };
   }
   return { valid: true };

@@ -20,11 +20,11 @@ export default {
       }
 
       if (pathname.startsWith('/api/dr/')) {
-        if (env.ENVIRONMENT === 'production') {
-          return errorResponse('DR operations are only permitted in the staging environment', 403);
-        }
+        const { authenticateDrRequest } = await import('./routes/dr');
+        const authFailure = await authenticateDrRequest(request, env);
+        if (authFailure) return authFailure;
 
-                        if (pathname === '/api/dr/test-integration-pg') {
+        if (pathname === '/api/dr/test-integration-pg') {
           const { checkStagingState } = await import('./routes/integration2');
           return checkStagingState(request, env);
         }
@@ -211,4 +211,3 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env, any, any>;
-

@@ -4,6 +4,7 @@ import { jsonResponse, errorResponse } from '../utils/response';
 import { createPaste, getPaste, unlockPaste } from '../services/paste-service';
 import { checkRateLimit } from '../services/rate-limiter';
 import { readJsonBody } from '../utils/body-parser';
+import { timingSafeEqualWebCrypto } from './dr';
 import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
 
 /** Log only the error name/message and cause chain. Never log stack traces,
@@ -41,7 +42,10 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
   // This must never be configured in production to prevent DDoS.
   const bypassToken = request.headers.get('X-Bypass-Token');
   const isStaging = new URL(request.url).hostname === 'pastedrop-staging.princeagrawal7250.workers.dev';
-  const isLoadTestBypass = isStaging && env.LOAD_TEST_BYPASS_TOKEN && bypassToken === env.LOAD_TEST_BYPASS_TOKEN;
+  let isLoadTestBypass = false;
+  if (isStaging && env.LOAD_TEST_BYPASS_TOKEN && bypassToken) {
+    isLoadTestBypass = await timingSafeEqualWebCrypto(bypassToken, env.LOAD_TEST_BYPASS_TOKEN);
+  }
 
   if (!isLoadTestBypass) {
     const rateCheck = checkRateLimit(ip);
