@@ -5,10 +5,18 @@ import { ViewLimitSelector } from "../../src/components/ViewLimitSelector";
 import { PasswordSelector } from "../../src/components/PasswordSelector";
 import { CreateButton } from "../../src/components/CreateButton";
 import { useCreatePaste } from "../../src/hooks/useCreatePaste";
-import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT } from "../../src/config/app";
+import { APP_CONFIG, DEFAULT_EXPIRATION, DEFAULT_VIEW_LIMIT, EXPIRATION_OPTIONS, VIEW_LIMIT_OPTIONS } from "../../src/config/app";
 import type { ExpirationValue, ViewLimitValue } from "../../src/config/app";
 import { formatCharacterCount, formatByteSize } from "../../src/lib/format";
 import { useByteSize } from "../../src/hooks/useByteSize";
+
+function isExpirationValue(value: unknown): value is ExpirationValue {
+  return EXPIRATION_OPTIONS.some(option => option.value === value);
+}
+
+function isViewLimitValue(value: unknown): value is ViewLimitValue {
+  return VIEW_LIMIT_OPTIONS.some(option => option.value === value);
+}
 
 const APP_URL = import.meta.env.VITE_EXTENSION_API_BASE_URL || "https://temporary--text-sharing.princeagrawal7250.workers.dev";
 
@@ -17,6 +25,8 @@ export function Popup() {
   const [expiration, setExpiration] = useState<ExpirationValue>(DEFAULT_EXPIRATION);
   const [viewLimit, setViewLimit] = useState<ViewLimitValue>(DEFAULT_VIEW_LIMIT);
   const [password, setPassword] = useState("");
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [copied, setCopied] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
 
@@ -25,13 +35,13 @@ export function Popup() {
   useEffect(() => {
     // Load saved preferences
     chrome.storage.local.get(["expiration", "viewLimit"]).then((res) => {
-      if (res.expiration) setExpiration(res.expiration);
-      if (res.viewLimit !== undefined) setViewLimit(res.viewLimit);
+      if (isExpirationValue(res.expiration)) setExpiration(res.expiration);
+      if (isViewLimitValue(res.viewLimit)) setViewLimit(res.viewLimit);
     });
 
     // Load any pending text from context menu
     chrome.storage.session.get(["pendingPasteText"]).then((res) => {
-      if (res.pendingPasteText) {
+      if (typeof res.pendingPasteText === 'string' && res.pendingPasteText) {
         const text = res.pendingPasteText;
         chrome.storage.session.remove("pendingPasteText");
         if (text.length > APP_CONFIG.maxContentSize || new TextEncoder().encode(text).length > APP_CONFIG.maxContentSize) {
@@ -56,12 +66,12 @@ export function Popup() {
   const byteSize = useByteSize(content);
   const isEmpty = content.trim().length === 0;
   const isOverLimit = content.length > APP_CONFIG.maxContentSize || byteSize > APP_CONFIG.maxContentSize;
-  const isPasswordInvalid = password.length > 0 && password.length < 8;
+  const isPasswordInvalid = passwordEnabled && (password.length < 8 || password !== confirmPassword);
 
   const handleCreate = useCallback(async () => {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading) return;
-    await create(content, expiration, password, viewLimit);
-  }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, password, viewLimit, create]);
+    await create(content, expiration, passwordEnabled ? password : "", viewLimit);
+  }, [isEmpty, isOverLimit, isPasswordInvalid, loading, content, expiration, passwordEnabled, password, viewLimit, create]);
 
   const handleCopy = async () => {
     if (!result) return;
@@ -69,8 +79,8 @@ export function Popup() {
       await navigator.clipboard.writeText(`${APP_URL}/${result.id}`);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.error("Failed to copy:", e);
+    } catch {
+      try { console.error("Failed to copy link"); } catch { /* preserve popup state */ }
     }
   };
 
@@ -81,6 +91,8 @@ export function Popup() {
   const handleReset = () => {
     setContent("");
     setPassword("");
+    setPasswordEnabled(false);
+    setConfirmPassword("");
     setEditorError(null);
     reset();
   };
@@ -151,7 +163,15 @@ export function Popup() {
               <ViewLimitSelector value={viewLimit} onChange={handleViewLimitChange} disabled={loading} />
             </div>
           </div>
-          <PasswordSelector password={password} onChange={setPassword} disabled={loading} />
+          <PasswordSelector
+            password={password}
+            onChange={setPassword}
+            enabled={passwordEnabled}
+            onEnabledChange={setPasswordEnabled}
+            confirmation={confirmPassword}
+            onConfirmationChange={setConfirmPassword}
+            disabled={loading}
+          />
         </div>
 
         {(error || isOverLimit || editorError) && (

@@ -5,6 +5,7 @@ import { hashPassword, comparePassword, encryptContent, decryptContent } from '.
 import { getActiveDatabase } from '../db/manager';
 import { sendSyncEvent } from './sync-service';
 import type { DatabaseAdapter } from '../db/adapter';
+import { reportScheduledStatus, type ScheduledStatusReporter } from '../utils/scheduled-diagnostics';
 
 async function tryDecrypt(content: string, env: Env): Promise<string> {
   if (!content.startsWith('$v1$')) return content;
@@ -12,7 +13,11 @@ async function tryDecrypt(content: string, env: Env): Promise<string> {
   return await decryptContent(content, env.APP_ENCRYPTION_KEY);
 }
 
-async function buildDecryptedResponse(row: PasteRow, env: Env): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
+async function buildDecryptedResponse(
+  row: PasteRow,
+  env: Env,
+  responseViewsRemaining: number | null = row.views_remaining
+): Promise<{ paste: GetPasteResponse } | { error: string; status: number }> {
   try {
     const decrypted = await tryDecrypt(row.content, env);
     return {
@@ -21,7 +26,7 @@ async function buildDecryptedResponse(row: PasteRow, env: Env): Promise<{ paste:
         content: decrypted,
         createdAt: new Date(Number(row.created_at) * 1000).toISOString(),
         expiresAt: row.expires_at !== null ? new Date(Number(row.expires_at) * 1000).toISOString() : null,
-        viewsRemaining: row.views_remaining === 1 ? 0 : row.views_remaining,
+        viewsRemaining: responseViewsRemaining,
       }
     };
   } catch {
@@ -157,11 +162,13 @@ export async function getPaste(
   if (row.views_remaining <= 0) return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
 
   let updatedRow: PasteRow | null = null;
+  let consumedFinalView = false;
 
   try {
     if (row.views_remaining === 1) {
       updatedRow = await db.deleteAndReturnGet(id, now, expectedEpoch);
       if (updatedRow) {
+        consumedFinalView = true;
         await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
       }
     } else {
@@ -178,7 +185,7 @@ export async function getPaste(
   }
 
   if (updatedRow) {
-    return buildDecryptedResponse(updatedRow, env);
+    return buildDecryptedResponse(updatedRow, env, consumedFinalView ? 0 : updatedRow.views_remaining);
   }
 
   return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
@@ -230,11 +237,13 @@ export async function unlockPaste(
   }
 
   let updatedRow: PasteRow | null = null;
+  let consumedFinalView = false;
 
   try {
     if (row.views_remaining === 1) {
       updatedRow = await db.deleteAndReturnUnlock(id, now, expectedEpoch);
       if (updatedRow) {
+        consumedFinalView = true;
         await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
       }
     } else {
@@ -254,10 +263,10 @@ export async function unlockPaste(
     return { error: 'This paste has reached its view limit and is no longer available.', status: 410 };
   }
 
-  return buildDecryptedResponse(updatedRow, env);
+  return buildDecryptedResponse(updatedRow, env, consumedFinalView ? 0 : updatedRow.views_remaining);
 }
 
-export async function cleanupExpired(env: Env): Promise<number> {
+export async function cleanupExpired(env: Env, onStatus?: ScheduledStatusReporter): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
   let db;
   let expectedEpoch: number;
@@ -266,7 +275,10 @@ export async function cleanupExpired(env: Env): Promise<number> {
     db = active.db;
     expectedEpoch = active.expectedEpoch;
   } catch (err) {
-    if (err instanceof EpochMismatchError) return 0; // Skip cleanup during failover
+    if (err instanceof EpochMismatchError) {
+      reportScheduledStatus(onStatus, 'skipped', 'paste_authority_skip');
+      return 0; // Skip cleanup during failover
+    }
     throw err;
   }
 
@@ -274,7 +286,7 @@ export async function cleanupExpired(env: Env): Promise<number> {
 
   if (deletedIds.length > 0 && env.DB_SYNC_QUEUE) {
     for (const id of deletedIds) {
-      await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch);
+      await sendSyncEvent(db, env, 'DELETE', id, expectedEpoch, undefined, onStatus);
     }
   }
 

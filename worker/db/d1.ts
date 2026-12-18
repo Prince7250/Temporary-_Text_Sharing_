@@ -3,14 +3,20 @@ import type { DatabaseAdapter } from './adapter';
 
 export class D1Adapter implements DatabaseAdapter {
 
-  async acquireOutboxLeases(now: number, limit: number, leaseExpirySeconds: number): Promise<any[]> {
+  async acquireOutboxLeases(now: number, leaseExpirySeconds: number, limit: number): Promise<any[]> {
     const results = await this.db.prepare(`
       UPDATE sync_outbox
       SET status = 'PROCESSING', locked_at = ?, retry_count = retry_count + 1
       WHERE sequence_id IN (
-        SELECT sequence_id FROM sync_outbox
-        WHERE status = 'PENDING'
-           OR (status = 'PROCESSING' AND locked_at < ?)
+        SELECT candidate.sequence_id FROM sync_outbox AS candidate
+        WHERE (candidate.status = 'PENDING'
+           OR (candidate.status = 'PROCESSING' AND candidate.locked_at < ?))
+          AND NOT EXISTS (
+            SELECT 1 FROM sync_outbox AS older
+            WHERE older.paste_id = candidate.paste_id
+              AND older.sequence_id < candidate.sequence_id
+              AND older.status IN ('PENDING', 'PROCESSING')
+          )
         ORDER BY sequence_id ASC
         LIMIT ?
       )
@@ -19,12 +25,44 @@ export class D1Adapter implements DatabaseAdapter {
     return results.results || [];
   }
 
-  async updateOutboxStatus(sequenceId: number, status: string): Promise<void> {
-    await this.db.prepare(`
-      UPDATE sync_outbox
-      SET status = ?, locked_at = NULL
-      WHERE sequence_id = ?
-    `).bind(status, sequenceId).run();
+  async ownsOutboxLease(sequenceId: number, lockedAt: number, retryCount: number, leaseSeconds: number): Promise<boolean> {
+    const row = await this.db.prepare(
+      `SELECT 1 AS owned FROM sync_outbox
+       WHERE sequence_id = ? AND status = 'PROCESSING' AND locked_at = ? AND retry_count = ?
+         AND locked_at > ?`
+    ).bind(sequenceId, lockedAt, retryCount, Math.floor(Date.now() / 1000) - leaseSeconds).first();
+    return row != null;
+  }
+
+  async updateOutboxStatus(sequenceId: number, status: string, lease?: { lockedAt: number; retryCount: number }): Promise<void> {
+    if (status !== 'DONE' && status !== 'QUARANTINED') throw new Error('Invalid outbox terminal status');
+    if (lease && (!Number.isSafeInteger(lease.lockedAt) || !Number.isSafeInteger(lease.retryCount))) {
+      throw new Error('Invalid outbox lease');
+    }
+    // A scheduled claimant may only finish its own lease. A direct Queue event may
+    // finish an unclaimed PENDING row, but cannot overwrite an active claimant.
+    const statement = lease
+      ? this.db.prepare(`
+          UPDATE sync_outbox SET status = ?, locked_at = NULL
+          WHERE sequence_id = ? AND status = 'PROCESSING' AND locked_at = ? AND retry_count = ?
+            AND locked_at > ?
+        `).bind(status, sequenceId, lease.lockedAt, lease.retryCount, Math.floor(Date.now() / 1000) - 30)
+      : this.db.prepare(`
+          UPDATE sync_outbox SET status = ?, locked_at = NULL
+          WHERE sequence_id = ? AND status = 'PENDING' AND locked_at IS NULL
+        `).bind(status, sequenceId);
+    const result = await statement.run();
+    if (result?.success !== true || !Number.isSafeInteger(result.meta?.changes)) {
+      throw new Error('Outbox acknowledgment outcome unknown');
+    }
+    if (result.meta.changes === 1) return;
+    if (result.meta.changes !== 0) throw new Error('Unexpected outbox acknowledgment row count');
+
+    const current = await this.db.prepare(
+      'SELECT status, locked_at, retry_count FROM sync_outbox WHERE sequence_id = ?'
+    ).bind(sequenceId).first<{ status: string; locked_at: number | null; retry_count: number }>();
+    if (current?.status === status && current.locked_at === null) return; // Already terminal, same outcome.
+    throw new Error('Outbox acknowledgment conflict or missing row');
   }
 
   constructor(private db: D1Database) {}

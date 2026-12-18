@@ -9,8 +9,10 @@ describe('Authority State & Fencing Model', () => {
     const pgAdapter = new PostgresAdapter('postgres://mock');
     vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => cb({ query: mockQuery }));
 
-    // BEGIN, FOR SHARE (returns 0 rows because expected 1 != actual 2), ROLLBACK
+    // BEGIN, transaction-scoped deadlines, FOR SHARE (no row), ROLLBACK.
     mockQuery.mockResolvedValueOnce({}); // BEGIN
+    mockQuery.mockResolvedValueOnce({}); // SET LOCAL statement_timeout
+    mockQuery.mockResolvedValueOnce({}); // SET LOCAL lock_timeout
     mockQuery.mockResolvedValueOnce({ rows: [] }); // FOR SHARE returning 0 rows
 
     await expect(pgAdapter.insertPaste({} as any, 1)).rejects.toThrow(EpochMismatchError);
@@ -26,7 +28,9 @@ describe('Authority State & Fencing Model', () => {
     const pgAdapter = new PostgresAdapter('postgres://mock');
     vi.spyOn(pgAdapter as any, 'withClient').mockImplementation(async (cb: any) => cb({ query: mockQuery }));
 
-    // BEGIN, FOR SHARE (returns 1 row), INSERT (returns rowCount=1), COMMIT
+    // BEGIN, transaction-scoped deadlines, FOR SHARE, INSERT, COMMIT.
+    mockQuery.mockResolvedValueOnce({});
+    mockQuery.mockResolvedValueOnce({});
     mockQuery.mockResolvedValueOnce({});
     mockQuery.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
     mockQuery.mockResolvedValueOnce({ rowCount: 1 });
@@ -53,7 +57,7 @@ describe('Authority State & Fencing Model', () => {
     });
 
     await pgAdapter.insertPaste({} as any, 1);
-    expect(queries).toEqual(['BEGIN', 'SELECT', 'INSERT', 'COMMIT']);
+    expect(queries).toEqual(['BEGIN', 'SET LO', 'SET LO', 'SELECT', 'INSERT', 'COMMIT']);
   });
 
   it('D. D1 stale epoch mutation must fail', async () => {

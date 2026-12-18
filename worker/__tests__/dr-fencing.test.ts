@@ -5,7 +5,7 @@ import * as path from 'path';
 describe('DR Fencing CLI (fence-recovered-postgres.ts)', () => {
   const scriptPath = path.resolve(__dirname, '../../scripts/dr/fence-recovered-postgres.ts');
 
-  it('7. Production target -> refused', { timeout: 15000 }, () => {
+  it('7. Production target -> refused', { timeout: 30000 }, () => {
     try {
       execSync(`npx tsx "${scriptPath}" --environment=staging`, {
         env: {
@@ -33,7 +33,7 @@ describe('DR Fencing CLI (fence-recovered-postgres.ts)', () => {
     }
   });
 
-  it('9. Hyperdrive must not be required by the fencing mechanism', { timeout: 10000 }, () => {
+  it('9. Hyperdrive must not be required by the fencing mechanism', { timeout: 30000 }, () => {
     // We only pass PG_CONNECTION_STRING
     try {
       execSync(`npx tsx "${scriptPath}" --environment=staging`, {

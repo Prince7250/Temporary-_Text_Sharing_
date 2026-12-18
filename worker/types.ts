@@ -3,10 +3,15 @@ export interface Env {
   ASSETS: Fetcher;
   LOAD_TEST_BYPASS_TOKEN?: string;
   HYPERDRIVE?: Hyperdrive;
+  CHAT_HYPERDRIVE?: Hyperdrive;
   APP_ENCRYPTION_KEY?: string;
   ENVIRONMENT?: string;
+  SCHEDULED_DIAGNOSTICS_ENABLED?: string;
   DB_SYNC_QUEUE?: Queue<any>;
   DR_ADMIN_TOKEN?: string;
+  CHAT_ROOM?: DurableObjectNamespace;
+  VOICE_BUCKET?: R2Bucket;
+  PRIVATE_CHAT_ENABLED?: string;
 }
 
 export interface PasteRow {

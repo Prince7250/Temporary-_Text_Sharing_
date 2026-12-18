@@ -4,6 +4,22 @@ import { verifyParity } from '../../scripts/dr/verify-parity';
 
 vi.mock('../../scripts/dr/verify-parity');
 
+async function readResponse(res: Response): Promise<{
+  status: string;
+  error?: string;
+  metrics?: { missingInPg: number };
+}> {
+  const value: unknown = await res.json();
+  if (!value || typeof value !== 'object' || !('status' in value) || typeof value.status !== 'string') {
+    throw new Error('Invalid parity response');
+  }
+  if ('metrics' in value && value.metrics !== undefined) {
+    if (!value.metrics || typeof value.metrics !== 'object' || !('missingInPg' in value.metrics)
+      || typeof value.metrics.missingInPg !== 'number') throw new Error('Invalid parity metrics');
+  }
+  return value as { status: string; error?: string; metrics?: { missingInPg: number } };
+}
+
 describe('Temporary Parity Worker', () => {
   const env = {
     DB: {},
@@ -62,9 +78,9 @@ describe('Temporary Parity Worker', () => {
     const res = await ParityWorker.fetch(req, env);
     
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = await readResponse(res);
     expect(data.status).toBe('PARITY SUCCESS');
-    expect(data.metrics.missingInPg).toBe(0);
+    expect(data.metrics?.missingInPg).toBe(0);
     
     // Ensure verifyParity was called exactly once with the correct safe arguments
     expect(verifyParity).toHaveBeenCalledWith(env.DB, env.HYPERDRIVE_RO.connectionString);
@@ -80,9 +96,9 @@ describe('Temporary Parity Worker', () => {
     const res = await ParityWorker.fetch(req, env);
     
     expect(res.status).toBe(500);
-    const data = await res.json();
+    const data = await readResponse(res);
     expect(data.status).toBe('PARITY FAILED');
-    expect(data.metrics.missingInPg).toBe(5);
+    expect(data.metrics?.missingInPg).toBe(5);
   });
 
   it('7. Returns safe error on DB unavailability', async () => {
@@ -92,9 +108,10 @@ describe('Temporary Parity Worker', () => {
     const res = await ParityWorker.fetch(req, env);
     
     expect(res.status).toBe(500);
-    const data = await res.json();
+    const data = await readResponse(res);
     expect(data.status).toBe('VERIFICATION ERROR');
-    expect(data.error).toBe('Connection refused');
+    expect(data.error).toBe('Parity verification failed');
+    expect(JSON.stringify(data)).not.toContain('Connection refused');
   });
 
   it('8. Enforces rate limiting', async () => {
@@ -113,7 +130,7 @@ describe('Temporary Parity Worker', () => {
     const req = makeRequest('POST', '/verify-parity', 'secret_token_123');
     const res = await ParityWorker.fetch(req, invalidEnv);
     expect(res.status).toBe(500);
-    const data = await res.json();
-    expect(data.error).toBe('Missing Read-Only Hyperdrive Binding');
+    const data = await readResponse(res);
+    expect(data.error).toBe('Parity verification failed');
   });
 });

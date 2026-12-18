@@ -10,6 +10,8 @@ binding = "ASSETS"
 
 [vars]
 ENVIRONMENT = "production"
+PRIVATE_CHAT_ENABLED = "false"
+SCHEDULED_DIAGNOSTICS_ENABLED = "false"
 
 [[d1_databases]]
 binding = "DB"
@@ -39,6 +41,23 @@ name = "pastedrop-staging"
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
+PRIVATE_CHAT_ENABLED = "true"
+SCHEDULED_DIAGNOSTICS_ENABLED = "true"
+
+[env.staging.triggers]
+crons = ["0 * * * *"]
+
+[[env.staging.durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "PrivateChatRoom"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["PrivateChatRoom"]
+
+[[env.staging.r2_buckets]]
+binding = "VOICE_BUCKET"
+bucket_name = "txtli-voice-notes-staging"
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -49,6 +68,10 @@ migrations_dir = "migrations"
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
 id = "a14cdf2335fc4c4f9f402e42cbd4fb31"
+
+[[env.staging.hyperdrive]]
+binding = "CHAT_HYPERDRIVE"
+id = "34565129a7024692a298634eb2b76fc3"
 
 [[env.staging.queues.producers]]
 binding = "DB_SYNC_QUEUE"

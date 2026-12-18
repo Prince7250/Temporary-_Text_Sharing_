@@ -1,0 +1,24 @@
+# Stage 114 — Read-only production Queue diagnosis
+
+**17 December 2026, approximately 09:55–10:03 UTC. Verdict: root cause UNKNOWN; production release acceptance remains failed.** No deployment, rollback, enqueue, replay, manual sweep, configuration change, or database write was performed.
+
+## Target and exact fixture state
+
+- Cloudflare account `4da03c031521d6524f93913f9dc12f54`; production Worker `temporary--text-sharing`, version `04380ba9-8fc0-45bb-abb3-779d223d7597` at 100% traffic. Previous retrievable version: `d24a7116-52e4-469e-ac7b-8fd09d6b771d`.
+- Production D1 `pastedrop-db` (`e24b62a4-ff83-45a7-9082-63d15cd1f1a1`); Queue `txtli-db-sync` (`d7de66624761446aaece3a891f2ab5cd`). Read-only Queue metadata shows one producer and one consumer, both attached to `temporary--text-sharing`; the Worker binding is `DB_SYNC_QUEUE`. The configured consumer uses batch size 10, 5-second wait, and three retries; no dead-letter Queue is configured.
+- Exact-ID D1 SELECTs at approximately 09:55 and again after the natural 10:00 opportunity: row **126** `CREATE`, fixture `ycsii3w1`, epoch 1/version 1, `PENDING`, retry count 0, `locked_at=NULL`, created_at `1797501099`; row **127** `UPDATE_VIEWS`, epoch 1/version 2, same status/retry/lock, created_at `1797501120`. Exact paste row: version 2, four views remaining, expiry `1797501699` (10:01:39 UTC). Exact tombstone absent.
+- Restricted read-only production PostgreSQL SELECTs for that exact fixture in `public.pastes` and `public.sync_tombstones` returned no matching rows. No other application records were queried.
+
+## Processing path and evidence limits
+
+- The reviewed deployed candidate's `worker/services/sync-service.ts` sends a `{version:1,source:'WAKEUP'}` Queue message after a D1 write. It catches and swallows an enqueue error, so the successful API response does not establish publication. `worker/index.ts` consumes WAKEUP by calling `runOutboxSweeper`, then acknowledges the Queue message; an escaped error causes Queue retry.
+- `worker/services/outbox-sweeper.ts` returns early if D1 or Hyperdrive is absent or D1 is not PRIMARY. It claims one oldest eligible event per iteration and stops after a failed claim's processing. `worker/db/d1.ts` prevents a later event for the same paste from being claimed while its earlier event is PENDING or PROCESSING. Thus 127 cannot pass 126. A failed older event for another paste could also stop a sweep before 126; the authorized exact-fixture query scope does not test that possibility.
+- The production Queue dashboard's last-24-hour aggregate showed 3 ingested, 3 acknowledged, 1 retried, and realtime backlog 0. These metrics are not attributable to rows 126–127, and chart time alignment was unclear. Workers Logs/Observability were disabled, so no retained per-message enqueue failure or consumer invocation log was available. A delivery, failed delivery, or consumer invocation for this fixture is **UNKNOWN**.
+- Cloudflare Cron history records the natural `0 * * * *` invocation at **10:00:45 UTC as Success**. The 09:00:45 and earlier hourly invocations were marked Error before this deployment. The post-10:00 exact-ID SELECT still found 126–127 `PENDING`, zero retries, and no locks. The scheduled handler catches stage failures, and the sweeper catches per-event errors; Cron Success does not prove outbox completion. Whether the 10:00 sweep reached these rows is **UNKNOWN**.
+- Accepted staging and deployed production candidates have byte-identical relevant Worker, Queue, sweeper, D1 and PostgreSQL source files. Staging uses a distinct Queue, Worker, D1 and Hyperdrive; its accepted behavior does not prove production delivery or PostgreSQL connectivity.
+
+## Conclusions and next action
+
+**CONFIRMED:** Neither 126 nor 127 had been claimed by the last read-only check; PostgreSQL had no matching paste or tombstone. The failure boundary for these two rows is before their D1 lease claim, not a demonstrated PostgreSQL transaction or D1 acknowledgment failure. **UNKNOWN:** Whether their wakeup publication failed, the consumer did not run, an earlier backlog event blocked progress, or the sweep returned before reaching them. Aggregate Queue metrics cannot distinguish these cases.
+
+The smallest diagnostic is a separately authorized, privacy-filtered bounded observation of natural Queue/Cron execution, paired with exact-row reads; if it still does not identify the boundary, authorize read-only **metadata only** for earlier unresolved outbox rows to test head-of-line blockage. Do not replay or acknowledge 126–127. Immediate rollback is not an evidence-supported repair: the prior version had failing Cron history, and rollback would not itself clear pending entries. Keep release acceptance failed; seek separate rollback authorization only if operational impact warrants it. No rollback was attempted.

@@ -15,6 +15,7 @@ import type { ExpirationValue, ViewLimitValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
 import { creatorStore } from '../lib/creatorStore';
 import { useByteSize } from '../hooks/useByteSize';
+import { PrivateChatSection } from '../chat/components/PrivateChatSection';
 
 const QrModal = lazy(() => import('../components/QrModal').then(m => ({ default: m.QrModal })));
 
@@ -41,6 +42,8 @@ export function HomePage() {
   const [expiration, setExpiration] = useState<ExpirationValue>(activeState?.expiration || DEFAULT_EXPIRATION);
   const [viewLimit, setViewLimit] = useState<ViewLimitValue>(activeState?.viewLimit !== undefined ? activeState.viewLimit : DEFAULT_VIEW_LIMIT);
   const [password, setPassword] = useState('');
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showQr, setShowQr] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   
@@ -83,6 +86,8 @@ export function HomePage() {
         setExpiration(DEFAULT_EXPIRATION);
         setViewLimit(DEFAULT_VIEW_LIMIT);
         setPassword('');
+        setPasswordEnabled(false);
+        setConfirmPassword('');
         setShowQr(false);
         setEditorError(null);
         setPendingReturnPasteId(null);
@@ -94,7 +99,7 @@ export function HomePage() {
   const byteSize = useByteSize(content);
   const isEmpty = content.trim().length === 0;
   const isOverLimit = content.length > APP_CONFIG.maxContentSize || byteSize > APP_CONFIG.maxContentSize;
-  const isPasswordInvalid = password.length > 0 && password.length < 8;
+  const isPasswordInvalid = passwordEnabled && (password.length < 8 || password !== confirmPassword);
 
   const handleCreate = useCallback(async () => {
     if (isEmpty || isOverLimit || isPasswordInvalid || loading || isSubmittingRef.current) return;
@@ -189,6 +194,10 @@ export function HomePage() {
               <PasswordSelector
                 password={password}
                 onChange={setPassword}
+                enabled={passwordEnabled}
+                onEnabledChange={setPasswordEnabled}
+                confirmation={confirmPassword}
+                onConfirmationChange={setConfirmPassword}
                 disabled={loading}
               />
             </div>
@@ -248,6 +257,8 @@ export function HomePage() {
           onKeepExisting={handleKeepExisting}
         />
       )}
+
+      <PrivateChatSection />
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
         "@context": "https://schema.org",

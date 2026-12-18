@@ -8,6 +8,7 @@ export async function runIntegrationTests(req: Request, env: Env) {
 
   try {
     const d1Adapter = new D1Adapter(env.DB);
+    if (!env.HYPERDRIVE) return errorResponse('Database binding unavailable.', 503);
     const pgAdapter = new PostgresAdapter(env.HYPERDRIVE.connectionString);
     
     const d1State = await d1Adapter.getAuthorityState();

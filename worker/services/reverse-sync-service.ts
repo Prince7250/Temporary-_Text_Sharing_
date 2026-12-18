@@ -72,7 +72,7 @@ export async function runReverseSync(env: Env): Promise<ReverseSyncStats> {
         }
       } catch (e) {
         stats.errors++;
-        console.error(`[reverse-sync] Error syncing paste ${d1Row.id} from D1 to PG:`, e);
+        try { console.error('[reverse-sync] D1 to PG sync failed'); } catch { /* preserve checkpoint */ }
         // Checkpoint / Partial Failure Safety:
         // Do NOT advance checkpoint on failure. Stop and return so retries pick up here.
         stats.durationMs = Date.now() - startTime;
@@ -108,7 +108,7 @@ export async function runReverseSync(env: Env): Promise<ReverseSyncStats> {
         }
       } catch (e) {
         stats.errors++;
-        console.error(`[reverse-sync] Error syncing tombstone deletion ${tombstone.id} from D1 to PG:`, e);
+        try { console.error('[reverse-sync] Tombstone sync failed'); } catch { /* preserve checkpoint */ }
         // Checkpoint / Partial Failure Safety:
         // Do NOT advance checkpoint on failure. Stop and return so retries pick up here.
         stats.durationMs = Date.now() - startTime;

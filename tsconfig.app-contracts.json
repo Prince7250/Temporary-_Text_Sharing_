@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/stage106-app-contracts",
+    "tsBuildInfoFile": "./node_modules/.tmp/stage106-app-contracts.tsbuildinfo"
+  },
+  "include": ["src"]
+}

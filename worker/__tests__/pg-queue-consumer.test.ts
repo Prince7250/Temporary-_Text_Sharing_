@@ -54,7 +54,7 @@ describe('PG Queue Consumer (D1 -> PG)', () => {
 
     await processEvent(baseEvent);
 
-    expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalledWith(baseEvent);
+    expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalledWith(baseEvent, expect.objectContaining({ sequenceId: 100, operation: 'CREATE' }));
     expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(100, 'DONE');
     expect(mockAck).toHaveBeenCalled();
     expect(mockRetry).not.toHaveBeenCalled();
@@ -66,10 +66,45 @@ describe('PG Queue Consumer (D1 -> PG)', () => {
 
     await processEvent(baseEvent);
 
-    expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalledWith(baseEvent);
+    expect(mockPgAdapter.applyOutboxEvent).toHaveBeenCalledWith(baseEvent, expect.objectContaining({ sequenceId: 100, operation: 'CREATE' }));
     expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(100, 'QUARANTINED');
     expect(mockAck).toHaveBeenCalled(); // acked from queue, handled in outbox
     expect(mockRetry).not.toHaveBeenCalled();
+  });
+
+  it('unsupported D1 operation is quarantined, and Queue ACK is poison disposition only', async () => {
+    mockEnv.ENVIRONMENT = 'staging';
+    mockPgAdapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    const event = { ...baseEvent, operation: 'PRIVATE_PASTE_ID',
+      pasteId: 'PRIVATE_PASTE_ID', payload: { content: 'PRIVATE_CONTENT' } };
+    const output: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(value => { output.push(String(value)); });
+    const log = vi.spyOn(console, 'log').mockImplementation(value => { output.push(String(value)); });
+    try {
+      await processEvent(event);
+      await processEvent(event);
+      expect(mockPgAdapter.applyOutboxEvent).not.toHaveBeenCalled();
+      expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledTimes(2);
+      expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(100, 'QUARANTINED');
+      expect(mockD1Adapter.updateOutboxStatus.mock.calls.every((call: unknown[]) => call[1] !== 'DONE')).toBe(true);
+      expect(mockAck).toHaveBeenCalledTimes(2);
+      expect(mockRetry).not.toHaveBeenCalled();
+      expect(output.join(' ')).toContain('unsupported_operation');
+      expect(output.join(' ')).not.toMatch(/PRIVATE_PASTE_ID|PRIVATE_CONTENT|password|connectionString|SELECT /);
+    } finally { warn.mockRestore(); log.mockRestore(); }
+  });
+
+  it('unsupported D1 operation retries Queue when quarantine acknowledgment fails', async () => {
+    mockPgAdapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    mockD1Adapter.updateOutboxStatus.mockRejectedValue(new Error('synthetic D1 failure'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await processEvent({ ...baseEvent, operation: 'UNKNOWN' });
+      expect(mockPgAdapter.applyOutboxEvent).not.toHaveBeenCalled();
+      expect(mockD1Adapter.updateOutboxStatus).toHaveBeenCalledWith(100, 'QUARANTINED');
+      expect(mockAck).not.toHaveBeenCalled();
+      expect(mockRetry).toHaveBeenCalledOnce();
+    } finally { warn.mockRestore(); }
   });
 
   it('3. Stale epoch (< target): quarantine without applying', async () => {
@@ -100,6 +135,21 @@ describe('PG Queue Consumer (D1 -> PG)', () => {
     expect(mockPgAdapter.applyOutboxEvent).not.toHaveBeenCalled();
     expect(mockAck).not.toHaveBeenCalled();
     expect(mockRetry).toHaveBeenCalled();
+  });
+
+  it('5a. Queue failure retains retry behavior without logging raw errors or payloads', async () => {
+    const sensitive = 'postgres://private-user:private-password@host/private';
+    mockPgAdapter.getAuthorityState.mockRejectedValue(new Error(sensitive));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await processEvent({ ...baseEvent, payload: { content: 'PRIVATE_CONTENT_SENTINEL' } });
+    expect(mockRetry).toHaveBeenCalledTimes(1);
+    expect(mockAck).not.toHaveBeenCalled();
+    const serialized = JSON.stringify(errorSpy.mock.calls);
+    expect(serialized).toContain('queue_event_failed');
+    expect(serialized).toContain('pg_authority_error');
+    expect(serialized).not.toContain(sensitive);
+    expect(serialized).not.toContain('PRIVATE_CONTENT_SENTINEL');
+    errorSpy.mockRestore();
   });
 
 

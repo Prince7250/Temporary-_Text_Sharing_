@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/stage106-worker-contracts",
+    "tsBuildInfoFile": "./node_modules/.tmp/stage106-worker-contracts.tsbuildinfo"
+  }
+}

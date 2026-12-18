@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "types": ["@cloudflare/workers-types", "node"]
+  },
+  "include": ["worker/__tests__/**/*.test.ts"],
+  "exclude": [
+    "worker/__tests__/chat-client-session-auth.test.ts",
+    "worker/__tests__/chat-crypto.test.ts",
+    "worker/__tests__/chat-pop-auth.test.ts",
+    "worker/__tests__/short-id-and-editor-navigation.test.ts"
+  ]
+}

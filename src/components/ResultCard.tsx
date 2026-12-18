@@ -11,6 +11,7 @@ interface ResultCardProps {
 
 export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGenerateQr }: ResultCardProps) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const url = `${window.location.origin}/${id}`;
 
   const copy = async (text: string) => {
@@ -18,9 +19,10 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
       await navigator.clipboard.writeText(text);
       trackEvent('copy_link');
       setCopied(true);
+      setCopyFailed(false);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy text: ', err);
+    } catch {
+      setCopyFailed(true);
     }
   };
 
@@ -52,9 +54,9 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
       
       <div className="mt-4 flex flex-col sm:flex-row items-start gap-3">
         <div className="flex w-full sm:flex-1 items-center gap-2 rounded-md border border-gray-300 bg-white p-1 shadow-sm h-10">
-          <code className="flex-1 truncate px-3 py-1 text-sm font-medium text-gray-900 select-all" title={url}>
-            {url}
-          </code>
+          <input type="text" readOnly value={url} aria-label="Shareable paste link"
+            onFocus={(event) => event.currentTarget.select()}
+            className="min-w-0 flex-1 truncate px-3 py-1 text-sm font-medium text-gray-900 bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
           <button
             type="button"
             onClick={() => copy(url)}
@@ -85,6 +87,9 @@ export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGene
           </button>
         </div>
       </div>
+      <p role={copyFailed ? 'alert' : 'status'} className={`mt-2 text-xs ${copyFailed ? 'text-red-700' : 'text-green-700'}`}>
+        {copyFailed ? 'Could not copy automatically. Select the link above and copy it manually.' : copied ? 'Link copied to clipboard.' : ''}
+      </p>
     </div>
   );
 }

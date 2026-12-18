@@ -3,6 +3,17 @@ import { parseArgs } from 'util';
 
 const STAGING_URL = 'https://pastedrop-staging.princeagrawal7250.workers.dev';
 
+function readAuthorityState(value: unknown): { epoch: number; primary_db: string; status: string } {
+  if (!value || typeof value !== 'object' || !('state' in value)) throw new Error('Missing authority state');
+  const state = value.state;
+  if (!state || typeof state !== 'object' || !('epoch' in state) || !('primary_db' in state) || !('status' in state)
+    || typeof state.epoch !== 'number' || !Number.isSafeInteger(state.epoch)
+    || typeof state.primary_db !== 'string' || typeof state.status !== 'string') {
+    throw new Error('Invalid authority state');
+  }
+  return { epoch: state.epoch, primary_db: state.primary_db, status: state.status };
+}
+
 async function drFetch(endpoint: string, method: string, token: string, body?: any) {
   const res = await fetch(`${STAGING_URL}/api/dr/${endpoint}`, {
     method,
@@ -39,7 +50,7 @@ async function main() {
   const token = values.token as string;
 
   console.log('Step 1: Validating D1 is currently Authoritative...');
-  const d1State = (await drFetch('state?db=D1', 'GET', token)).state;
+  const d1State = readAuthorityState(await drFetch('state?db=D1', 'GET', token));
   if (d1State.primary_db !== 'D1') {
     console.error(`Precondition failed. D1 primary: ${d1State.primary_db}`);
     process.exit(1);
@@ -68,7 +79,7 @@ async function main() {
   }
 
   console.log(`Step 4: Promoting PostgreSQL to Epoch ${expectedEpoch + 1} (PRIMARY)...`);
-  const pgState = (await drFetch('state?db=POSTGRES', 'GET', token)).state;
+  const pgState = readAuthorityState(await drFetch('state?db=POSTGRES', 'GET', token));
   if (pgState.epoch !== expectedEpoch) {
     console.error(`PostgreSQL is not at epoch ${expectedEpoch}. Currently at ${pgState.epoch}.`);
     process.exit(1);

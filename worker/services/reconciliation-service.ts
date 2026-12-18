@@ -1,6 +1,7 @@
 import type { Env, PasteRow } from '../types';
 import { PostgresAdapter } from '../db/postgres';
 import { D1Adapter } from '../db/d1';
+import { reportScheduledStatus, type ScheduledStatusReporter } from '../utils/scheduled-diagnostics';
 
 export interface ReconciliationStats {
   pgChecked: number;
@@ -25,7 +26,7 @@ function rowsEqual(a: PasteRow, b: PasteRow): boolean {
          a.views_remaining === b.views_remaining;
 }
 
-export async function runReconciliation(env: Env): Promise<ReconciliationStats> {
+export async function runReconciliation(env: Env, onStatus?: ScheduledStatusReporter): Promise<ReconciliationStats> {
   const startTime = Date.now();
   const stats: ReconciliationStats = {
     pgChecked: 0, d1Checked: 0, inserted: 0, updated: 0, deleted: 0, already_sync: 0, errors: 0, durationMs: 0
@@ -33,6 +34,7 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
 
   if (!env.DB || !env.HYPERDRIVE) {
     // Can only reconcile if both are present
+    reportScheduledStatus(onStatus, 'skipped', 'dependency_unavailable');
     return stats;
   }
 
@@ -41,7 +43,10 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
   const now = Math.floor(Date.now() / 1000);
 
   const pgState = await pg.getAuthorityState();
-  if (!pgState || pgState.status !== 'PRIMARY') return stats;
+  if (!pgState || pgState.status !== 'PRIMARY') {
+    reportScheduledStatus(onStatus, 'skipped', 'reconciliation_authority_skip');
+    return stats;
+  }
   const expectedEpoch = pgState.epoch;
 
   // Pass 1: Sync PostgreSQL -> D1 (Fix missing and drifted rows in D1)
@@ -68,7 +73,7 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
         }
       } catch (e) {
          stats.errors++;
-         console.error(`[reconciliation] Error syncing paste ${pgRow.id} from PG to D1:`, e);
+         try { console.error('[reconciliation] PG to D1 sync failed'); } catch { /* preserve checkpoint */ }
       }
       pgLastId = pgRow.id;
     }
@@ -93,7 +98,7 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
             stats.deleted++;
           } catch (e) {
              stats.errors++;
-             console.error(`[reconciliation] Error deleting extra paste ${d1Row.id} from D1:`, e);
+             try { console.error('[reconciliation] D1 deletion failed'); } catch { /* preserve checkpoint */ }
           }
        }
        d1LastId = d1Row.id;
@@ -101,5 +106,6 @@ export async function runReconciliation(env: Env): Promise<ReconciliationStats> 
   }
 
   stats.durationMs = Date.now() - startTime;
+  if (stats.errors > 0) reportScheduledStatus(onStatus, 'partial_failure', 'reconciliation_partial_error');
   return stats;
 }

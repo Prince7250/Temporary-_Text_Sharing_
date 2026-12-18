@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "types": ["node", "@cloudflare/workers-types"]
+  },
+  "include": ["scripts/dr/**/*.ts"],
+  "exclude": []
+}

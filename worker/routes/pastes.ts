@@ -7,19 +7,9 @@ import { readJsonBody } from '../utils/body-parser';
 import { timingSafeEqualWebCrypto } from './dr';
 import type { Env, CreatePasteRequest, UnlockPasteRequest } from '../types';
 
-/** Log only the error name/message and cause chain. Never log stack traces,
- *  which may contain SQL-bound values (content, passwords, hashes). */
-function logSafeError(operation: string, error: unknown): void {
-  if (error instanceof Error) {
-    let msg = error.message;
-    if (msg.includes('postgres://') || msg.includes('postgresql://') || msg.includes('password')) {
-      msg = 'Database error (sanitized)';
-    }
-    const cause = error.cause instanceof Error ? ` | cause: ${error.cause.message}` : '';
-    console.error(`[${operation}] ${error.name}: ${msg}${cause}`);
-  } else {
-    console.error(`[${operation}] Unknown error`);
-  }
+/** Log a fixed route marker; exception messages and causes may contain SQL values. */
+function logSafeError(operation: 'createPaste' | 'getPaste' | 'unlockPaste', _error: unknown): void {
+  try { console.error(`[${operation}] failed`); } catch { /* logging cannot change the response */ }
 }
 
 export async function handleCreatePaste(request: Request, env: Env): Promise<Response> {
@@ -41,7 +31,8 @@ export async function handleCreatePaste(request: Request, env: Env): Promise<Res
   // SECURITY NOTE: This is a temporary bypass STRICTLY for staging load tests (Grafana Cloud k6).
   // This must never be configured in production to prevent DDoS.
   const bypassToken = request.headers.get('X-Bypass-Token');
-  const isStaging = new URL(request.url).hostname === 'pastedrop-staging.princeagrawal7250.workers.dev';
+  const isStaging = env.ENVIRONMENT === 'staging'
+    && new URL(request.url).hostname === 'pastedrop-staging.princeagrawal7250.workers.dev';
   let isLoadTestBypass = false;
   if (isStaging && env.LOAD_TEST_BYPASS_TOKEN && bypassToken) {
     isLoadTestBypass = await timingSafeEqualWebCrypto(bypassToken, env.LOAD_TEST_BYPASS_TOKEN);
@@ -114,7 +105,7 @@ export async function handleGetPaste(id: string, request: Request, env: Env, ctx
     }
   } catch (err) {
     // Ignore cache lookup errors, fallback to DB
-    console.error('Cache match error:', err);
+    try { console.error('Cache match failed'); } catch { /* cache fallback remains available */ }
   }
 
   try {
@@ -138,7 +129,7 @@ export async function handleGetPaste(id: string, request: Request, env: Env, ctx
       
       const cacheResponse = res.clone();
       ctx.waitUntil(cache.put(cacheKey, cacheResponse).catch((err: any) => {
-        console.error('Cache put error:', err);
+        try { console.error('Cache put failed'); } catch { /* caching is optional */ }
       }));
     } else {
       res.headers.set('X-Cache', 'BYPASS');

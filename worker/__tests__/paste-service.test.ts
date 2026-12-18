@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createPaste, getPaste, unlockPaste, cleanupExpired } from '../services/paste-service';
+import { D1Adapter } from '../db/d1';
+import { PostgresAdapter } from '../db/postgres';
 
 function createMockDB() {
   const storage = new Map<string, { id: string; content: string; created_at: number; expires_at: number | null; password_hash: string | null; password_salt: string | null; max_views: number | null; views_remaining: number | null; }>();
@@ -281,6 +283,41 @@ describe('cleanupExpired', () => {
     expect(deleted).toBe(0);
     expect(db._storage.has('future')).toBe(true);
   });
+
+  it('reports an authority skip without deleting anything or changing the zero return', async () => {
+    const authority = vi.spyOn(D1Adapter.prototype, 'getAuthorityState')
+      .mockResolvedValue({ id: 1, epoch: 5, primary_db: 'D1', status: 'STANDBY', updated_at: 0 });
+    const report = vi.fn();
+    try {
+      expect(await cleanupExpired(env, report)).toBe(0);
+      expect(report).toHaveBeenCalledWith('skipped', 'paste_authority_skip');
+      expect(db.batch).not.toHaveBeenCalled();
+      await expect(cleanupExpired(env, () => { throw new Error('PRIVATE_SECRET'); })).resolves.toBe(0);
+    } finally {
+      authority.mockRestore();
+    }
+  });
+
+  it('reports a failed Queue notification after deletion without leaking fixture data', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    db._storage.set('PRIVATE_PASTE_ID', { id: 'PRIVATE_PASTE_ID', content: 'PRIVATE_CONTENT',
+      created_at: now - 200, expires_at: now - 100, password_hash: null, password_salt: null,
+      max_views: null, views_remaining: null });
+    const send = vi.fn().mockRejectedValue(new Error('PRIVATE_SECRET'));
+    env.DB_SYNC_QUEUE = { send } as any;
+    const report = vi.fn();
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await cleanupExpired(env, report)).toBe(1);
+      expect(db._storage.has('PRIVATE_PASTE_ID')).toBe(false);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith('partial_failure', 'queue_publish_error');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE_PASTE_ID');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE_SECRET');
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
 });
 
 describe('password protection', () => {
@@ -361,6 +398,84 @@ describe('view limits and concurrency', () => {
   beforeEach(() => {
     db = createMockDB();
     env = { DB: db, APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' } as unknown as import('../types').Env;
+  });
+
+  it('reports the exact five-view remaining sequence', async () => {
+    const paste = await createPaste(env, 'Synthetic', '1d', undefined, 5);
+    if ('error' in paste) throw new Error(paste.error);
+    const remaining: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const result = await getPaste(env, paste.id);
+      if (!('paste' in result)) throw new Error('A permitted read was rejected');
+      remaining.push(result.paste.viewsRemaining!);
+    }
+    expect(remaining).toEqual([4, 3, 2, 1, 0]);
+    const exhausted = await getPaste(env, paste.id);
+    expect('error' in exhausted && exhausted.status).toBe(404);
+  });
+
+  it('reports one then zero for two views and rejects the third read', async () => {
+    const paste = await createPaste(env, 'Synthetic', '1d', undefined, 2);
+    if ('error' in paste) throw new Error(paste.error);
+    const first = await getPaste(env, paste.id);
+    const final = await getPaste(env, paste.id);
+    expect('paste' in first && first.paste.viewsRemaining).toBe(1);
+    expect('paste' in final && final.paste.viewsRemaining).toBe(0);
+    expect('error' in await getPaste(env, paste.id)).toBe(true);
+  });
+
+  it('reports zero after a burn and null for unlimited views', async () => {
+    const burn = await createPaste(env, 'Burn', '1d', undefined, 1);
+    const unlimited = await createPaste(env, 'Unlimited', '1d');
+    if ('error' in burn || 'error' in unlimited) throw new Error('Creation failed');
+    const final = await getPaste(env, burn.id);
+    const ordinary = await getPaste(env, unlimited.id);
+    expect('paste' in final && final.paste.viewsRemaining).toBe(0);
+    expect('paste' in ordinary && ordinary.paste.viewsRemaining).toBeNull();
+    expect('error' in await getPaste(env, burn.id)).toBe(true);
+  });
+
+  it('does not consume wrong-password views and reports the correct unlock sequence', async () => {
+    const paste = await createPaste(env, 'Protected', '1d', 'password123', 5);
+    if ('error' in paste) throw new Error(paste.error);
+    const wrong = await unlockPaste(env, paste.id, 'wrongpassword');
+    expect('error' in wrong && wrong.status).toBe(401);
+    expect(db._storage.get(paste.id)?.views_remaining).toBe(5);
+    const remaining: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const result = await unlockPaste(env, paste.id, 'password123');
+      if (!('paste' in result)) throw new Error('A permitted unlock was rejected');
+      remaining.push(result.paste.viewsRemaining!);
+    }
+    expect(remaining).toEqual([4, 3, 2, 1, 0]);
+    expect('error' in await unlockPaste(env, paste.id, 'password123')).toBe(true);
+  });
+
+  it('uses explicit final-view response semantics with a PostgreSQL primary', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    let row: any = { id: 'pgview01', content: 'Synthetic', created_at: now,
+      expires_at: null, password_hash: null, password_salt: null,
+      max_views: 2, views_remaining: 2, version: 1 };
+    const authority = vi.spyOn(D1Adapter.prototype, 'getAuthorityState')
+      .mockResolvedValue({ id: 1, epoch: 5, primary_db: 'POSTGRES', status: 'STANDBY', updated_at: 0 });
+    const get = vi.spyOn(PostgresAdapter.prototype, 'getPaste')
+      .mockImplementation(async () => row ? { ...row } : null);
+    const decrement = vi.spyOn(PostgresAdapter.prototype, 'decrementViewLimitGet')
+      .mockImplementation(async () => { row = { ...row, views_remaining: 1, version: 2 }; return { ...row }; });
+    const remove = vi.spyOn(PostgresAdapter.prototype, 'deleteAndReturnGet')
+      .mockImplementation(async () => { const old = { ...row }; row = null; return old; });
+    try {
+      env.HYPERDRIVE = { connectionString: 'synthetic' } as any;
+      const first = await getPaste(env, 'pgview01');
+      const final = await getPaste(env, 'pgview01');
+      expect('paste' in first && first.paste.viewsRemaining).toBe(1);
+      expect('paste' in final && final.paste.viewsRemaining).toBe(0);
+      expect('error' in await getPaste(env, 'pgview01')).toBe(true);
+      expect(decrement).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+    } finally {
+      authority.mockRestore(); get.mockRestore(); decrement.mockRestore(); remove.mockRestore();
+    }
   });
 
   it('burn after reading (limit=1) prevents second access', async () => {

@@ -107,6 +107,8 @@ Components that may be present but are **not confirmed as active**:
 
 ## Architecture
 
+Private Chat uses a room Durable Object for membership, tickets, and encrypted replay. The browser discovers availability through the Worker capability endpoint. Approval handoff, key epochs, archival behavior, and local verification are described in the [Stage 30L repair record](docs/dr/stage-30l-private-chat-blocker-repair.md).
+
 ### High-level
 
 ```mermaid

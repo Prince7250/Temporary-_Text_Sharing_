@@ -61,11 +61,11 @@ export default {
         timestamp: Date.now()
       }), { status: result.success ? 200 : 500, headers });
       
-    } catch (error: any) {
-      // Return a safe sanitized error message (no stack traces or credential dumps)
+    } catch {
+      // Errors may contain database details; return only a fixed public message.
       return new Response(JSON.stringify({
         status: 'VERIFICATION ERROR',
-        error: error.message || 'Unknown error during verification',
+        error: 'Parity verification failed',
         timestamp: Date.now()
       }), { status: 500, headers });
     }

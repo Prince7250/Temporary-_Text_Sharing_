@@ -84,4 +84,69 @@ describe('Queue Consumer Safety', () => {
     expect(mockAck).not.toHaveBeenCalled();
     expect(mockRetry).toHaveBeenCalled(); // Wait for local epoch to advance
   });
+
+  it('unsupported PG-to-D1 operation retries without any D1 paste mutation', async () => {
+    mockD1Adapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    await processEvent({ version: 1, epoch: 1, source: 'PG', operation: 'FUTURE_OPERATION',
+      pasteId: 'synthetic', timestamp: 123 });
+    expect(mockAck).not.toHaveBeenCalled();
+    expect(mockRetry).toHaveBeenCalledOnce();
+    expect(mockD1Adapter.syncCreatePaste).not.toHaveBeenCalled();
+    expect(mockD1Adapter.syncUpdateViews).not.toHaveBeenCalled();
+    expect(mockD1Adapter.syncDeletePaste).not.toHaveBeenCalled();
+  });
+
+  it('incomplete valid PG-to-D1 operations retry instead of being ACKed as applied', async () => {
+    mockD1Adapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    await processEvent({ version: 1, epoch: 1, operation: 'CREATE', payload: null });
+    await processEvent({ version: 1, epoch: 1, operation: 'UPDATE_VIEWS', pasteId: 'synthetic', payload: {} });
+    await processEvent({ version: 1, epoch: 1, operation: 'DELETE', pasteId: 'synthetic' });
+    expect(mockAck).not.toHaveBeenCalled();
+    expect(mockRetry).toHaveBeenCalledTimes(3);
+    expect(mockD1Adapter.syncCreatePaste).not.toHaveBeenCalled();
+    expect(mockD1Adapter.syncUpdateViews).not.toHaveBeenCalled();
+    expect(mockD1Adapter.syncDeletePaste).not.toHaveBeenCalled();
+  });
+
+  it('unsupported Queue source retries without reverse-sync mutation', async () => {
+    mockD1Adapter.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    await processEvent({ version: 1, epoch: 1, source: 'UNKNOWN', operation: 'DELETE',
+      pasteId: 'synthetic', timestamp: 123 });
+    expect(mockAck).not.toHaveBeenCalled();
+    expect(mockRetry).toHaveBeenCalledOnce();
+    expect(mockD1Adapter.syncDeletePaste).not.toHaveBeenCalled();
+  });
+
+  it('poison envelopes are discarded, future versions and malformed nonzero epochs retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await processEvent(null);
+      await processEvent({ epoch: 1, operation: 'CREATE', payload: { id: 'synthetic' } });
+      await processEvent({ version: 1, operation: 'CREATE', payload: { id: 'synthetic' } });
+      expect(mockAck).toHaveBeenCalledTimes(3);
+      expect(mockD1Adapter.getAuthorityState).not.toHaveBeenCalled();
+      await processEvent({ version: 2, epoch: 1, operation: 'CREATE', payload: { id: 'synthetic' } });
+      await processEvent({ version: 1, epoch: 'invalid', operation: 'CREATE', payload: { id: 'synthetic' } });
+      expect(mockRetry).toHaveBeenCalledTimes(2);
+      expect(mockAck).toHaveBeenCalledTimes(3);
+      expect(mockD1Adapter.syncCreatePaste).not.toHaveBeenCalled();
+    } finally { warn.mockRestore(); }
+  });
+
+  it('uses fixed diagnostics for stale and malformed epochs without leaking payloads', async () => {
+    mockEnv.ENVIRONMENT = 'staging';
+    mockD1Adapter.getAuthorityState.mockResolvedValue({ epoch: 2, status: 'STANDBY' });
+    const logs: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((value: unknown) => { logs.push(String(value)); });
+    const error = vi.spyOn(console, 'error').mockImplementation((value: unknown) => { logs.push(String(value)); });
+    try {
+      await processEvent({ version: 1, epoch: 1, operation: 'CREATE', pasteId: 'PRIVATE_ID', payload: { id: 'PRIVATE_ID' } });
+      expect(mockAck).toHaveBeenCalledTimes(1);
+      await processEvent({ version: 1, epoch: 'PRIVATE_TOKEN', operation: 'CREATE', payload: { id: 'PRIVATE_ID' } });
+      expect(mockRetry).toHaveBeenCalledTimes(1);
+      expect(logs.map((line) => JSON.parse(line)).map((item: any) => item.event)).toEqual(['queue_event_dropped_stale', 'queue_event_failed']);
+      expect(logs[1]).toContain('queue_validation_error');
+      expect(JSON.stringify(logs)).not.toMatch(/PRIVATE_ID|PRIVATE_TOKEN|payload|password|stack/);
+    } finally { log.mockRestore(); error.mockRestore(); }
+  });
 });

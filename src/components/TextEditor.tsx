@@ -14,7 +14,7 @@ export function TextEditor({ value, onChange, disabled, onSubmit, onError }: Tex
   const [localByteSize, setLocalByteSize] = useState(() => new TextEncoder().encode(value).length);
   
   const lastPropValue = useRef(value);
-  const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {

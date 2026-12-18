@@ -39,6 +39,38 @@ describe('Reconciliation Service', () => {
     expect(pgMock.getPastesBatch).not.toHaveBeenCalled();
   });
 
+  it('reports dependency and non-PRIMARY skips without changing reconciliation work', async () => {
+    const report = vi.fn();
+    expect((await runReconciliation({} as Env, report)).pgChecked).toBe(0);
+    expect(report).toHaveBeenCalledWith('skipped', 'dependency_unavailable');
+    report.mockClear();
+    pgMock.getAuthorityState.mockResolvedValue({ epoch: 1, status: 'STANDBY' });
+    expect((await runReconciliation(env, report)).pgChecked).toBe(0);
+    expect(report).toHaveBeenCalledWith('skipped', 'reconciliation_authority_skip');
+    expect(pgMock.getPastesBatch).not.toHaveBeenCalled();
+  });
+
+  it('reports a caught row failure without leaking its identifier or changing pagination', async () => {
+    const row = mockPaste('PRIVATE_PASTE_ID', null);
+    pgMock.getPastesBatch.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
+    d1Mock.getPastesByIds.mockResolvedValueOnce([]);
+    d1Mock.syncForceUpsert.mockRejectedValueOnce(new Error('PRIVATE_SECRET'));
+    const report = vi.fn();
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const stats = await runReconciliation(env, report);
+      expect(stats.errors).toBe(1);
+      expect(stats.pgChecked).toBe(1);
+      expect(pgMock.getPastesBatch).toHaveBeenCalledTimes(2);
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report).toHaveBeenCalledWith('partial_failure', 'reconciliation_partial_error');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE_PASTE_ID');
+      expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE_SECRET');
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it('inserts missing row into D1 (missed CREATE)', async () => {
     const p1 = mockPaste('1', null);
     pgMock.getPastesBatch.mockResolvedValueOnce([p1]).mockResolvedValueOnce([]);

@@ -8,6 +8,7 @@
         "build": "tsc -b tsconfig.app.json && vite build",
         "preview": "vite preview",
         "test": "vitest run",
+        "typecheck": "node scripts/typecheck.mjs",
         "test:watch": "vitest",
         "worker:dev": "wrangler dev",
         "deploy": "npm run build && wrangler deploy",
@@ -22,7 +23,15 @@
         "load:unlock": "k6 run load-tests/password-unlock.js",
         "load:view-limit": "k6 run load-tests/view-limit.js",
         "load:mixed": "k6 run load-tests/mixed-workload.js",
-        "load:breakpoint": "k6 run load-tests/breakpoint.js"
+        "load:breakpoint": "k6 run load-tests/breakpoint.js",
+        "dr:cold-restore:test": "vitest run worker/__tests__/cold-restore-",
+        "dr:outbox-cleanup:test": "vitest run worker/__tests__/outbox-cleanup.test.ts",
+        "dr:provenance:test": "vitest run worker/__tests__/cold-restore-provenance.test.ts",
+        "dr:preflight:test": "vitest run worker/__tests__/cold-restore-preflight.test.ts",
+        "dr:role-separation:test": "vitest run worker/__tests__/role-separation-prototype.test.ts",
+        "dr:contract:test": "vitest run worker/__tests__/recovery-execution-contract.test.ts",
+        "dr:export:test": "vitest run worker/__tests__/d1-snapshot-export.test.ts",
+        "dr:runner:test": "vitest run worker/__tests__/d1-snapshot-runner.test.ts"
     },
     "dependencies": {
         "dotenv": "^18.0.5",
@@ -34,6 +43,7 @@
     },
     "devDependencies": {
         "@cloudflare/workers-types": "^4.20241230.0",
+        "@electric-sql/pglite": "^0.5.8",
         "@types/pg": "^8.23.1",
         "@types/qrcode": "^1.5.6",
         "@types/react": "^19.0.0",

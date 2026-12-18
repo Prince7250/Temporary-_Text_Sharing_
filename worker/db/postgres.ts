@@ -1,24 +1,113 @@
 import { Client } from 'pg';
 import { PasteRow, SystemState, EpochMismatchError } from '../types';
 import type { DatabaseAdapter } from './adapter';
+import { emitOutboxDiagnostic, validatedSqlstate, type OutboxDiagnosticContext } from '../utils/outbox-diagnostics';
+import { isSyncOperation } from '../services/sync-service';
 
 export class PostgresAdapter implements DatabaseAdapter {
   constructor(private connectionString: string) {}
+  private activeClients = new Set<Client>();
 
-  private async withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
-    const client = new Client({ connectionString: this.connectionString });
-    await client.connect();
-    try {
-      return await fn(client);
-    } finally {
-      await client.end();
+  /** Closing the transport is essential: a client-side timeout alone does not cancel SQL. */
+  abortActiveClients(): void {
+    for (const client of this.activeClients) {
+      try { client.connection?.stream?.destroy(); } catch { /* already closed */ }
     }
   }
 
-  private async withFencedTransaction<T>(expectedEpoch: number, fn: (client: Client) => Promise<T>, expectedStatus: string = 'PRIMARY'): Promise<T> {
-    return this.withClient(async (client) => {
-      await client.query('BEGIN');
+  private async boundedWork<T>(client: Client, work: () => Promise<T>, timeoutMs: number, diagnostic?: OutboxDiagnosticContext): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        work(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            if (diagnostic) emitOutboxDiagnostic('pg_operation_deadline', diagnostic);
+            try { client.connection?.stream?.destroy(); } catch { /* already closed */ }
+            reject(new Error('PostgreSQL operation deadline exceeded'));
+          }, timeoutMs);
+        })
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  private async boundedEnd(client: Client): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        client.end(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            try { client.connection?.stream?.destroy(); } catch { /* already closed */ }
+            reject(new Error('PostgreSQL disposal deadline exceeded'));
+          }, 2000);
+        })
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  private async withClient<T>(fn: (client: Client) => Promise<T>, diagnostic?: OutboxDiagnosticContext, phase?: 'preflight' | 'apply'): Promise<T> {
+    const client = new Client({
+      connectionString: this.connectionString,
+      connectionTimeoutMillis: 5000,
+      query_timeout: 8000
+    });
+    this.activeClients.add(client);
+    if (diagnostic) {
+      diagnostic.stage = 'pg_connect';
+      diagnostic.connectionPhase = phase;
+      emitOutboxDiagnostic('pg_connect_started', diagnostic);
+    }
+    let primaryFailure = false;
+    try {
+      await this.boundedWork(client, () => client.connect(), 5000, diagnostic);
+      if (diagnostic) emitOutboxDiagnostic('pg_connect_succeeded', diagnostic);
+      return await this.boundedWork(client, () => fn(client), 15000, diagnostic);
+    } catch (error) {
+      primaryFailure = true;
+      if (diagnostic) {
+        const code = validatedSqlstate(error);
+        let clientReadTimeout = false;
+        try { clientReadTimeout = error instanceof Error && error.message === 'Query read timeout'; } catch { /* hostile error */ }
+        if (code === '57014' || clientReadTimeout) emitOutboxDiagnostic('pg_query_timeout', diagnostic);
+        if (code === '55P03') emitOutboxDiagnostic('pg_lock_timeout', diagnostic);
+      }
+      throw error;
+    } finally {
       try {
+        if (!primaryFailure && diagnostic) diagnostic.stage = 'pg_disconnect';
+        await this.boundedEnd(client);
+      } catch (closeError) {
+        // A close failure must not replace an earlier transaction/rollback error.
+        if (!primaryFailure) throw closeError;
+      } finally {
+        this.activeClients.delete(client);
+      }
+    }
+  }
+
+  private async withFencedTransaction<T>(expectedEpoch: number, fn: (client: Client) => Promise<T>, expectedStatus: string = 'PRIMARY', diagnostic?: OutboxDiagnosticContext): Promise<T> {
+    return this.withClient(async (client) => {
+      if (diagnostic) {
+        diagnostic.stage = 'pg_begin';
+        emitOutboxDiagnostic('pg_begin_started', diagnostic);
+      }
+      await client.query('BEGIN');
+      if (diagnostic) emitOutboxDiagnostic('pg_begin_succeeded', diagnostic);
+      let commitStarted = false;
+      try {
+        // SET LOCAL stays within this transaction under Hyperdrive pooling.
+        await client.query("SET LOCAL statement_timeout = '7000ms'");
+        await client.query("SET LOCAL lock_timeout = '3000ms'");
+        if (diagnostic) {
+          diagnostic.stage = 'pg_authority';
+          diagnostic.connectionPhase = 'fence';
+          emitOutboxDiagnostic('pg_authority_started', diagnostic);
+        }
         const { rows } = await client.query(
           `SELECT 1 FROM system_state WHERE id = 1 AND epoch = $1 AND status = $2 FOR SHARE`,
           [expectedEpoch, expectedStatus]
@@ -26,15 +115,50 @@ export class PostgresAdapter implements DatabaseAdapter {
         if (rows.length === 0) {
           throw new EpochMismatchError(`Epoch mismatch or database is not ${expectedStatus}. Expected epoch: ${expectedEpoch}`);
         }
+        if (diagnostic) emitOutboxDiagnostic('pg_authority_succeeded', diagnostic);
 
+        if (diagnostic) diagnostic.stage = 'pg_apply';
+        if (diagnostic) emitOutboxDiagnostic('pg_apply_started', diagnostic);
         const result = await fn(client);
+        if (diagnostic) emitOutboxDiagnostic('pg_apply_succeeded', diagnostic);
+        if (diagnostic) {
+          diagnostic.stage = 'pg_commit';
+          emitOutboxDiagnostic('pg_commit_started', diagnostic);
+        }
+        commitStarted = true;
         await client.query('COMMIT');
+        if (diagnostic) emitOutboxDiagnostic('pg_commit_succeeded', diagnostic);
         return result;
       } catch (err) {
-        await client.query('ROLLBACK');
+        const originalStage = diagnostic?.stage;
+        // A lost COMMIT response is outcome-unknown. Never issue a blind retry or ACK.
+        if (commitStarted) {
+          try { client.connection?.stream?.destroy(); } catch { /* already closed */ }
+          throw err;
+        }
+        let rollbackTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            client.query('ROLLBACK'),
+            new Promise<never>((_, reject) => {
+              rollbackTimer = setTimeout(() => {
+                try { client.connection?.stream?.destroy(); } catch { /* already closed */ }
+                reject(new Error('PostgreSQL rollback deadline exceeded'));
+              }, 2000);
+            })
+          ]);
+        } catch (rollbackError) {
+          if (diagnostic) {
+            diagnostic.stage = 'pg_rollback';
+            emitOutboxDiagnostic('pg_rollback_failed', diagnostic, rollbackError, originalStage);
+            diagnostic.stage = originalStage;
+          }
+        } finally {
+          if (rollbackTimer !== undefined) clearTimeout(rollbackTimer);
+        }
         throw err;
       }
-    });
+    }, diagnostic, 'apply');
   }
 
   async insertPaste(paste: PasteRow, expectedEpoch: number): Promise<boolean> {
@@ -184,11 +308,17 @@ export class PostgresAdapter implements DatabaseAdapter {
     });
   }
 
-  async getAuthorityState(): Promise<SystemState | null> {
+  async getAuthorityState(diagnostic?: OutboxDiagnosticContext): Promise<SystemState | null> {
     return this.withClient(async (client) => {
+      if (diagnostic) {
+        diagnostic.stage = 'pg_authority';
+        diagnostic.connectionPhase = 'preflight';
+        emitOutboxDiagnostic('pg_authority_started', diagnostic);
+      }
       const result = await client.query(`SELECT * FROM system_state WHERE id = 1`);
+      if (diagnostic) emitOutboxDiagnostic('pg_authority_succeeded', diagnostic);
       return result.rows[0] ? (result.rows[0] as SystemState) : null;
-    });
+    }, diagnostic, 'preflight');
   }
 
   async advanceEpoch(expectedEpoch: number, newPrimary: string, newStatus: string): Promise<SystemState | null> {
@@ -245,8 +375,15 @@ export class PostgresAdapter implements DatabaseAdapter {
       }));
     });
   }
-  async applyOutboxEvent(event: any): Promise<'ACK' | 'QUARANTINE'> {
+  async applyOutboxEvent(event: any, diagnostic?: OutboxDiagnosticContext): Promise<'ACK' | 'QUARANTINE'> {
+    // A permanently unsupported event is poison, never an applied no-op.
+    if (!isSyncOperation(event?.operation)) return 'QUARANTINE';
     return this.withFencedTransaction(event.epoch, async (client) => {
+      // Version checks and writes for one paste must observe one serial timeline.
+      // A transaction-scoped lock also covers IDs with no paste/tombstone row yet.
+      if (diagnostic) emitOutboxDiagnostic('pg_lock_started', diagnostic);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [event.pasteId]);
+      if (diagnostic) emitOutboxDiagnostic('pg_lock_succeeded', diagnostic);
       // 1. Fetch current version from pastes and sync_tombstones
       const pasteRes = await client.query('SELECT version, content, views_remaining FROM pastes WHERE id = $1', [event.pasteId]);
       const currentPaste = pasteRes.rows[0];
@@ -264,8 +401,24 @@ export class PostgresAdapter implements DatabaseAdapter {
 
       if (event.paste_version === targetVersion) {
         // Same version collision. Verify if identical duplicate.
-        if (event.operation === 'CREATE' || event.operation === 'UPDATE_VIEWS') {
-          if (currentPaste && currentPaste.views_remaining === event.payload.views_remaining && currentPaste.content === event.payload.content) {
+        if (event.operation === 'CREATE') {
+          if (
+            currentPaste &&
+            (!currentTombstone || currentTombstone.version < targetVersion) &&
+            event.payload &&
+            currentPaste.content === event.payload.content &&
+            currentPaste.views_remaining === (event.payload.views_remaining ?? null)
+          ) {
+            return 'ACK'; // Safe duplicate
+          }
+        } else if (event.operation === 'UPDATE_VIEWS') {
+          if (
+            currentPaste &&
+            (!currentTombstone || currentTombstone.version < targetVersion) &&
+            event.payload &&
+            typeof event.payload.views_remaining === 'number' &&
+            currentPaste.views_remaining === event.payload.views_remaining
+          ) {
             return 'ACK'; // Safe duplicate
           }
         } else if (event.operation === 'DELETE') {
@@ -299,6 +452,10 @@ export class PostgresAdapter implements DatabaseAdapter {
         await client.query('DELETE FROM sync_tombstones WHERE id = $1', [event.pasteId]);
       } else if (event.operation === 'UPDATE_VIEWS') {
         const p = event.payload;
+        if (!p || typeof p.views_remaining !== 'number') {
+          console.warn('[sync] UPDATE_VIEWS malformed payload');
+          return 'QUARANTINE';
+        }
         // If the row is missing entirely, we quarantine the event because we cannot safely insert an incomplete paste row.
         const updateRes = await client.query(`
           UPDATE pastes 
@@ -308,7 +465,7 @@ export class PostgresAdapter implements DatabaseAdapter {
         `, [p.views_remaining, event.paste_version, event.pasteId]);
         
         if (updateRes.rowCount === 0) {
-          console.warn(`[sync] UPDATE_VIEWS target missing for paste ${event.pasteId}`);
+          console.warn('[sync] UPDATE_VIEWS target missing');
           return 'QUARANTINE';
         }
       } else if (event.operation === 'DELETE') {
@@ -317,11 +474,11 @@ export class PostgresAdapter implements DatabaseAdapter {
         ]);
         await client.query('DELETE FROM pastes WHERE id = $1', [event.pasteId]);
       } else {
-        console.warn(`[sync] Unknown outbox operation: ${event.operation}`);
+        return 'QUARANTINE';
       }
 
       return 'ACK';
-    }, 'STANDBY');
+    }, 'STANDBY', diagnostic);
   }
 
 }

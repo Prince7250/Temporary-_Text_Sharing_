@@ -7,6 +7,7 @@ import { ViewPage } from './pages/ViewPage';
 import { TermsPage } from './pages/TermsPage';
 import { FAQPage } from './pages/FAQPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { ChatRoomPage } from './pages/ChatRoomPage';
 import { ErrorState } from './components/ErrorState';
 import { initGA, trackPageView } from './lib/analytics';
 
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/faq" element={<FAQPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/chat/:roomId" element={<ChatRoomPage />} />
             <Route path="/:id" element={<ViewPage />} />
             <Route
               path="*"

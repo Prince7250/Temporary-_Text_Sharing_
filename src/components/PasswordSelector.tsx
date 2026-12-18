@@ -1,31 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 
 interface PasswordSelectorProps {
   password: string;
   onChange: (password: string) => void;
+  enabled: boolean;
+  onEnabledChange: (enabled: boolean) => void;
+  confirmation: string;
+  onConfirmationChange: (confirmation: string) => void;
   disabled: boolean;
 }
 
-export function PasswordSelector({ password, onChange, disabled }: PasswordSelectorProps) {
-  const [isEnabled, setIsEnabled] = useState(password.length > 0);
-  const [confirmPassword, setConfirmPassword] = useState('');
+export function PasswordSelector({ password, onChange, enabled, onEnabledChange, confirmation, onConfirmationChange, disabled }: PasswordSelectorProps) {
   const [showPassword, setShowPassword] = useState(false);
-
-  useEffect(() => {
-    if (password.length === 0) {
-      setIsEnabled(false);
-      setConfirmPassword('');
-    } else {
-      setIsEnabled(true);
-    }
-  }, [password]);
 
   const handleToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checked = e.target.checked;
-    setIsEnabled(checked);
+    onEnabledChange(checked);
     if (!checked) {
       onChange('');
-      setConfirmPassword('');
+      onConfirmationChange('');
+      setShowPassword(false);
     }
   };
 
@@ -33,8 +27,8 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
     onChange(e.target.value);
   };
 
-  const isMismatch = password && confirmPassword && password !== confirmPassword;
-  const isTooShort = password && password.length < 8;
+  const isMismatch = confirmation.length > 0 && password !== confirmation;
+  const isTooShort = password.length > 0 && password.length < 8;
 
   return (
     <div className="flex flex-col gap-3">
@@ -42,7 +36,7 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
         <input
           id="enable-password"
           type="checkbox"
-          checked={isEnabled}
+          checked={enabled}
           onChange={handleToggle}
           disabled={disabled}
           className="form-checkbox"
@@ -52,28 +46,35 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
         </label>
       </div>
 
-      {isEnabled && (
+      {enabled && (
         <div className="flex flex-col gap-2 pl-6">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="w-full sm:w-48">
+              <label htmlFor="paste-password" className="block text-xs font-medium text-gray-600 mb-1">Password</label>
               <input
+                id="paste-password"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={handlePasswordChange}
                 disabled={disabled}
                 placeholder="Password (min 8 chars)"
                 className="form-input text-sm px-3 py-1.5"
-                autoFocus
+                aria-invalid={isTooShort || undefined}
+                aria-describedby={isTooShort ? 'paste-password-error' : undefined}
               />
             </div>
             
             {!disabled && (
               <div className="w-full sm:w-48">
+                <label htmlFor="paste-password-confirm" className="block text-xs font-medium text-gray-600 mb-1">Confirm password</label>
                 <input
+                  id="paste-password-confirm"
                   type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  value={confirmation}
+                  onChange={(e) => onConfirmationChange(e.target.value)}
                   placeholder="Confirm password"
+                  aria-invalid={isMismatch || undefined}
+                  aria-describedby={isMismatch ? 'paste-password-mismatch' : undefined}
                   className={`form-input text-sm px-3 py-1.5 ${
                     isMismatch 
                       ? '!border-red-300 focus:!border-red-500 focus:!ring-red-500' 
@@ -86,8 +87,8 @@ export function PasswordSelector({ password, onChange, disabled }: PasswordSelec
           
           {(isTooShort || isMismatch) && (
             <div className="flex flex-col gap-0.5">
-              {isTooShort && <p className="text-xs text-red-600">Password must be at least 8 characters.</p>}
-              {isMismatch && <p className="text-xs text-red-600">Passwords do not match.</p>}
+              {isTooShort && <p id="paste-password-error" className="text-xs text-red-600">Password must be at least 8 characters.</p>}
+              {isMismatch && <p id="paste-password-mismatch" className="text-xs text-red-600">Passwords do not match.</p>}
             </div>
           )}
 

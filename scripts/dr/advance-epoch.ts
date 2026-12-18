@@ -7,6 +7,17 @@ const EXPECTED_STAGING_PG_HOST = 'db.plmzzxhldmlydbkdyjiz.supabase.co';
 const EXPECTED_STAGING_D1 = '1c0c6ff3-b1b6-4865-990b-bf56bf0daac8';
 const EXPECTED_STAGING_QUEUE = '3b849cd1e304414484d8bbc6af692359';
 
+function readAuthorityState(value: unknown): { epoch: number; primary_db: string; status: string } {
+  if (!value || typeof value !== 'object' || !('state' in value)) throw new Error('Missing authority state');
+  const state = value.state;
+  if (!state || typeof state !== 'object' || !('epoch' in state) || !('primary_db' in state) || !('status' in state)
+    || typeof state.epoch !== 'number' || !Number.isSafeInteger(state.epoch)
+    || typeof state.primary_db !== 'string' || typeof state.status !== 'string') {
+    throw new Error('Invalid authority state');
+  }
+  return { epoch: state.epoch, primary_db: state.primary_db, status: state.status };
+}
+
 function runWrangler(cmd: string): any {
   const result = execSync(`npx wrangler ${cmd} --format json`, { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'ignore'] });
   return JSON.parse(result);
@@ -91,7 +102,7 @@ async function main() {
     process.exit(1);
   }
 
-  const { state } = await stateRes.json();
+  const state = readAuthorityState(await stateRes.json());
   console.log(`Current state: Epoch ${state.epoch}, Primary ${state.primary_db}, Status ${state.status}`);
 
   if (state.epoch !== expectedEpoch) {
@@ -121,7 +132,7 @@ async function main() {
     process.exit(1);
   }
 
-  const { state: newState } = await advanceRes.json();
+  const newState = readAuthorityState(await advanceRes.json());
   console.log(`✅ Transition successful! New state: Epoch ${newState.epoch}, Primary ${newState.primary_db}, Status ${newState.status}`);
 }
 

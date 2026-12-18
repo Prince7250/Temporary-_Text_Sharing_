@@ -15,5 +15,6 @@
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo"
   },
-  "include": ["worker"]
+  "include": ["worker/**/*.ts", "scripts/dr/verify-parity.ts", "worker-configuration.d.ts"],
+  "exclude": ["worker/__tests__/**"]
 }

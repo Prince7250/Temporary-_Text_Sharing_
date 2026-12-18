@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": { "composite": false, "incremental": false },
+  "include": ["worker/index.ts"]
+}

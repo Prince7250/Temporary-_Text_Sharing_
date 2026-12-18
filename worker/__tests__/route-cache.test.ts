@@ -116,4 +116,18 @@ describe('Edge Caching Logic (handleGetPaste)', () => {
     expect(res.status).toBe(404);
     expect(res.headers.get('X-Cache')).toBe('BYPASS');
   });
+
+  it('does not log database error details or change the response when logging fails', async () => {
+    const secret = 'private-paste-content-and-connection-secret';
+    vi.spyOn(PasteService, 'getPaste').mockRejectedValue(
+      new Error(`Database failure: ${secret}`, { cause: new Error(`nested: ${secret}`) })
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => { throw new Error('logger failed'); });
+    const req = new Request('https://txtli.in/api/pastes/tEsT1234');
+    const res = await handleGetPaste('tEsT1234', req, mockEnv, mockCtx);
+    expect(res.status).toBe(503);
+    expect(log).toHaveBeenCalledWith('[getPaste] failed');
+    expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+    log.mockRestore();
+  });
 });

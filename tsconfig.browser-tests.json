@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "types": ["vite/client", "node", "@cloudflare/workers-types"],
+    "disableSourceOfProjectReferenceRedirect": true
+  },
+  "references": [
+    { "path": "./tsconfig.app-contracts.json" },
+    { "path": "./tsconfig.worker-contracts.json" }
+  ],
+  "include": [
+    "worker/__tests__/chat-client-session-auth.test.ts",
+    "worker/__tests__/chat-crypto.test.ts",
+    "worker/__tests__/chat-pop-auth.test.ts",
+    "worker/__tests__/short-id-and-editor-navigation.test.ts"
+  ]
+}

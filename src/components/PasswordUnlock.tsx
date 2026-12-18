@@ -16,11 +16,14 @@ export function PasswordUnlock({ onUnlock }: PasswordUnlockProps) {
     setLoading(true);
     setError(null);
     
-    const result = await onUnlock(password);
-    if (!result.success) {
-      setError(result.error || 'Incorrect password.');
+    try {
+      const result = await onUnlock(password);
+      if (!result.success) setError(result.error || 'Incorrect password.');
+    } catch {
+      setError('Could not unlock this paste. Please try again.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -54,7 +57,7 @@ export function PasswordUnlock({ onUnlock }: PasswordUnlockProps) {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600 text-center">{error}</p>
+            <p role="alert" className="text-sm text-red-600 text-center">{error}</p>
           )}
 
           <button
