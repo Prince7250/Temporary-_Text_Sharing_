@@ -12,7 +12,7 @@ export function PasteViewer({ content, createdAt, expiresAt }: PasteViewerProps)
   const { copied, copy } = useClipboard();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-5">
+    <div className="mx-auto max-w-5xl space-y-5 py-8 sm:py-10">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="text-sm text-gray-500 space-y-0.5">
           <p>Created {formatDateTime(createdAt)}</p>
@@ -31,7 +31,7 @@ export function PasteViewer({ content, createdAt, expiresAt }: PasteViewerProps)
             {copied ? 'Copied!' : 'Copy Text'}
           </button>
           <Link
-            to="/"
+            to="/app/text"
             className="btn-secondary px-3.5 py-1.5 text-sm"
           >
             New
@@ -41,7 +41,7 @@ export function PasteViewer({ content, createdAt, expiresAt }: PasteViewerProps)
 
       {/* SECURITY: Content rendered as plain text via React's auto-escaping.
           Never use dangerouslySetInnerHTML. HTML/script tags display as literal text. */}
-      <div className="rounded-lg border border-gray-200 bg-white p-5 sm:p-6 shadow-sm">
+      <div className="workspace-card p-5 sm:p-6">
         <pre className="whitespace-pre-wrap break-words font-mono text-sm text-gray-900 leading-relaxed">
           {content}
         </pre>

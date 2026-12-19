@@ -130,7 +130,7 @@ export function ChatRoomPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-32 text-slate-400 text-xs">
+      <div className="flex items-center justify-center py-32 text-txtli-muted text-sm">
         Loading private chat session...
       </div>
     );
@@ -139,7 +139,7 @@ export function ChatRoomPage() {
   if (!roomId) return null;
 
   return (
-    <div className="px-4 sm:px-6">
+    <div className="chat-room-page">
       {!session ? (
         <JoinRoomScreen roomId={roomId} onJoined={handleJoined} />
       ) : (

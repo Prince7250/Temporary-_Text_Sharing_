@@ -23,7 +23,7 @@ export function VoiceNoteRecorder({
 
   if (isRecording) {
     return (
-      <div className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-full px-4 py-1.5 animate-pulse">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2">
         <div className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping" />
         <span className="text-xs font-mono font-semibold text-red-700">
           Recording {formatSeconds(durationSeconds)} / 1:00
@@ -57,7 +57,7 @@ export function VoiceNoteRecorder({
       type="button"
       onClick={onStart}
       disabled={disabled}
-      className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-100 rounded-full transition-colors disabled:opacity-50"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff4f9] text-txtli-muted transition-colors hover:bg-txtli-active hover:text-txtli-blue disabled:opacity-50"
       title="Record voice note (max 60s)"
       aria-label="Record voice note"
     >

@@ -42,7 +42,7 @@ export function PasswordSelector({ password, onChange, enabled, onEnabledChange,
           className="form-checkbox"
         />
         <label htmlFor="enable-password" className="ml-2 block text-sm font-medium text-gray-700 cursor-pointer">
-          Set a password (optional)
+          Optional Password
         </label>
       </div>
 

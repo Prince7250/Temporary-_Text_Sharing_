@@ -270,7 +270,7 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
 
   if (fetchingInfo) {
     return (
-      <div className="max-w-md mx-auto my-16 p-8 bg-white rounded-xl shadow-sm border border-slate-200 text-center">
+      <div className="chat-entry-card mx-auto my-12 max-w-md rounded-2xl border border-txtli-border bg-white p-8 text-center shadow-sm">
         <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mx-auto mb-3" />
         <p className="text-xs text-slate-500 font-medium">Connecting to private chat room...</p>
       </div>
@@ -279,7 +279,7 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
 
   if (roomTerminated) {
     return (
-      <div className="max-w-md mx-auto my-16 p-8 bg-white rounded-xl shadow-sm border border-slate-200 text-center">
+      <div className="chat-entry-card mx-auto my-12 max-w-md rounded-2xl border border-txtli-border bg-white p-8 text-center shadow-sm">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m0 0v2m0-2h2m-2 0H10m4-8a4 4 0 11-8 0 4 4 0 018 0z" />
@@ -302,7 +302,7 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
 
   if (isPendingApproval) {
     return (
-      <div className="max-w-md mx-auto my-16 p-6 bg-white rounded-xl shadow-sm border border-slate-200 text-center">
+      <div className="chat-entry-card mx-auto my-12 max-w-md rounded-2xl border border-txtli-border bg-white p-8 text-center shadow-sm">
         <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4 animate-spin">
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -313,15 +313,15 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
         <p className="text-xs text-slate-500 mb-4">
           The creator has been notified of your join request. You will be admitted automatically once approved.
         </p>
-        <span className="text-[11px] font-mono text-slate-400">Request ID: {requestId?.slice(0, 8)}</span>
+        <span className="text-[11px] font-mono text-txtli-muted">Request ID: {requestId?.slice(0, 8)}</span>
       </div>
     );
   }
 
   return (
-    <div className="max-w-md mx-auto my-12 p-6 bg-white rounded-xl shadow-sm border border-slate-200">
+    <div className="chat-entry-card mx-auto my-12 max-w-md rounded-2xl border border-txtli-border bg-white p-6 shadow-sm sm:p-8">
       <div className="text-center mb-6">
-        <h2 className="text-xl font-bold text-slate-900">Join Private Chat</h2>
+        <h2 className="text-2xl font-bold text-txtli-ink">Join Private Room</h2>
         <p className="text-xs text-slate-500 mt-1">Room ID: <span className="font-mono font-semibold text-slate-700">{roomId}</span></p>
         {roomInfo && (
           <div className="mt-2 flex items-center justify-center gap-2">
@@ -343,10 +343,11 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
 
       <form onSubmit={handleJoin} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+          <label htmlFor="chat-join-name" className="block text-xs font-semibold text-slate-700 mb-1">
             Display Name
           </label>
           <input
+            id="chat-join-name"
             type="text"
             required
             value={displayName}
@@ -358,10 +359,11 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
+          <label htmlFor="chat-join-password" className="block text-xs font-semibold text-slate-700 mb-1">
             Room Password
           </label>
           <input
+            id="chat-join-password"
             type="password"
             required
             value={password}
@@ -397,11 +399,13 @@ export function JoinRoomScreen({ roomId, onJoined }: JoinRoomScreenProps) {
               </div>
             )}
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label htmlFor="chat-recovery-key" className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Master Recovery Key
               </label>
               <input
-                type="text"
+                id="chat-recovery-key"
+                type="password"
+                autoComplete="off"
                 required
                 value={recoverySecret}
                 onChange={(e) => setRecoverySecret(e.target.value)}

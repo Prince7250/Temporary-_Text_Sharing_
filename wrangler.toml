@@ -10,7 +10,7 @@ binding = "ASSETS"
 
 [vars]
 ENVIRONMENT = "production"
-PRIVATE_CHAT_ENABLED = "false"
+PRIVATE_CHAT_ENABLED = "true"
 SCHEDULED_DIAGNOSTICS_ENABLED = "false"
 
 [[d1_databases]]
@@ -35,6 +35,22 @@ queue = "txtli-db-sync"
 max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 3
+
+[[durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "PrivateChatRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PrivateChatRoom"]
+
+[[r2_buckets]]
+binding = "VOICE_BUCKET"
+bucket_name = "txtli-voice-notes"
+
+[[hyperdrive]]
+binding = "CHAT_HYPERDRIVE"
+id = "abad7c845f234390a73d955fec738c73"
 
 [env.staging]
 name = "pastedrop-staging"

@@ -11,7 +11,7 @@ export function ExpirationSelector({ value, onChange, disabled }: ExpirationSele
   return (
     <div className="flex items-center gap-2">
       <label htmlFor="expiration" className="text-sm font-medium text-gray-600 whitespace-nowrap">
-        Expire in:
+        Expires in:
       </label>
       <select
         id="expiration"

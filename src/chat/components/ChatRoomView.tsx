@@ -1,328 +1,162 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, lazy, Suspense, useCallback } from 'react';
 import { useChatRoom } from '../hooks/useChatRoom';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { VoiceNoteRecorder } from './VoiceNoteRecorder';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+
+const ChatQrModal = lazy(() => import('../../components/QrModal').then(module => ({ default: module.QrModal })));
 
 interface ChatRoomViewProps {
   session: {
-    roomId: string;
-    participantId: string;
-    sessionToken: string;
-    role: 'CREATOR' | 'GUEST';
-    displayName: string;
-    roomKey: CryptoKey;
-    keyEpoch?: number;
-    previousKeys?: Record<number, CryptoKey>;
-    ecdhPrivateKey?: CryptoKey;
-    expiresAt?: string;
+    roomId: string; participantId: string; sessionToken: string; role: 'CREATOR' | 'GUEST';
+    displayName: string; roomKey: CryptoKey; keyEpoch?: number;
+    previousKeys?: Record<number, CryptoKey>; ecdhPrivateKey?: CryptoKey; expiresAt?: string;
   };
   onLeave: () => void;
 }
 
+const asset = '/figma-ui/';
+
 export function ChatRoomView({ session, onLeave }: ChatRoomViewProps) {
   const [inputText, setInputText] = useState('');
-  const [showDrawer, setShowDrawer] = useState(false);
+  const [showParticipants, setShowParticipants] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState('');
   const [countdownText, setCountdownText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
+  const participantsRef = useRef<HTMLElement>(null);
+  useFocusTrap(showParticipants, participantsRef, () => setShowParticipants(false));
+  const closeQr = useCallback(() => setShowQr(false), []);
   const {
-    connectionStatus, rotationPending, epochKeys,
-    messages,
-    participants,
-    pendingRequests,
-    error,
-    sendMessage,
-    sendVoiceNote,
-    resolveJoinRequest,
-    ejectParticipant,
-    endRoom
+    connectionStatus, rotationPending, epochKeys, messages, participants, pendingRequests, error,
+    sendMessage, sendVoiceNote, resolveJoinRequest, ejectParticipant, endRoom
   } = useChatRoom({
-    roomId: session.roomId,
-    participantId: session.participantId,
-    sessionToken: session.sessionToken,
-    role: session.role,
-    initialRoomKey: session.roomKey, initialEpoch: session.keyEpoch, previousKeys: session.previousKeys,
-    ecdhPrivateKey: session.ecdhPrivateKey,
+    roomId: session.roomId, participantId: session.participantId,
+    sessionToken: session.sessionToken, role: session.role,
+    initialRoomKey: session.roomKey, initialEpoch: session.keyEpoch,
+    previousKeys: session.previousKeys, ecdhPrivateKey: session.ecdhPrivateKey,
     onRoomTerminated: onLeave
   });
+  const { isRecording, durationSeconds, startRecording, stopRecording, cancelRecording } = useAudioRecorder();
+  const connected = connectionStatus === 'CONNECTED';
+  const inviteUrl = `${window.location.origin}/chat/${encodeURIComponent(session.roomId)}`;
 
-  const {
-    isRecording,
-    durationSeconds,
-    startRecording,
-    stopRecording,
-    cancelRecording
-  } = useAudioRecorder();
-
-  // Creator countdown timer (strictly for creator; hidden from guests)
   useEffect(() => {
     if (session.role !== 'CREATOR' || !session.expiresAt) return;
-
     const targetMs = new Date(session.expiresAt).getTime();
     const updateCountdown = () => {
       const remainingMs = targetMs - Date.now();
-      if (remainingMs <= 0) {
-        setCountdownText('Expired');
-        return;
-      }
+      if (remainingMs <= 0) { setCountdownText('Expired'); return; }
       const totalSec = Math.floor(remainingMs / 1000);
-      const mins = Math.floor(totalSec / 60);
-      const secs = totalSec % 60;
-      setCountdownText(`${mins}:${secs.toString().padStart(2, '0')}`);
+      setCountdownText(`${Math.floor(totalSec / 60)}:${(totalSec % 60).toString().padStart(2, '0')}`);
     };
-
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [session.role, session.expiresAt]);
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  // Auto-scroll on new messages
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  const handleSendText = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendText = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!inputText.trim()) return;
-
-    const textToSend = inputText.trim();
-    if (await sendMessage(textToSend)) setInputText('');
+    if (await sendMessage(inputText.trim())) setInputText('');
   };
-
   const handleStopAndSendAudio = async () => {
     const audioResult = await stopRecording();
-    if (audioResult) {
-      await sendVoiceNote(audioResult.blob, audioResult.durationSeconds);
-    }
+    if (audioResult) await sendVoiceNote(audioResult.blob, audioResult.durationSeconds);
+  };
+  const copyInvite = async () => {
+    try { await navigator.clipboard.writeText(inviteUrl); setInviteFeedback('Invite link copied'); }
+    catch { setInviteFeedback('Could not copy. Use QR Code to share the invite.'); }
   };
 
+  const participantPanel = (
+    <div className="flex h-full min-h-0 flex-col bg-white px-5 py-6 xl:px-7">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[22px] font-bold tracking-[-0.025em] text-txtli-ink">Participants ({participants.length})</h2>
+        <button type="button" onClick={() => setShowParticipants(false)} data-dialog-initial-focus className="min-h-11 min-w-11 rounded-lg px-2 py-1 text-xl text-txtli-muted xl:hidden" aria-label="Close participants">×</button>
+      </div>
+      <ul className="mt-4 space-y-3" aria-label="Room participants">
+        {participants.map(participant => (
+          <li key={participant.id} className="flex min-h-10 items-center gap-3 text-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-txtli-active"><img src={`${asset}chat-user.svg`} alt="" className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1 truncate font-semibold text-txtli-ink">{participant.id === session.participantId ? 'You' : participant.displayName}{participant.role === 'CREATOR' && ' (Host)'}</span>
+            <span className={`inline-flex items-center gap-1.5 text-xs ${participant.status === 'ACTIVE' ? 'text-[#087a58]' : 'text-txtli-muted'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${participant.status === 'ACTIVE' ? 'bg-[#0aaf82]' : 'bg-slate-300'}`} />
+              {participant.status === 'ACTIVE' ? 'Online' : participant.status.toLowerCase()}
+            </span>
+            {session.role === 'CREATOR' && participant.role === 'GUEST' && participant.status === 'ACTIVE' &&
+              <button type="button" onClick={() => ejectParticipant(participant.id)} className="rounded px-1 text-xs font-semibold text-red-700 hover:underline" aria-label={`Remove ${participant.displayName}`}>Remove</button>}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-7 border-t border-txtli-border pt-5">
+        <h2 className="text-[21px] font-bold text-txtli-ink">Room Controls</h2>
+        <p className="mt-1 text-xs text-txtli-muted">Room closes automatically when empty or expired.</p>
+        <div className="mt-4 rounded-xl border border-txtli-border bg-txtli-canvas px-3 py-3 text-sm text-txtli-ink">
+          <span className="inline-flex items-center gap-2"><img src={`${asset}chat-lock.svg`} alt="" className="h-4 w-4" />End-to-end encrypted</span>
+        </div>
+        {session.role === 'CREATOR' && countdownText && <p className="mt-4 text-xs font-medium text-txtli-muted">Time remaining: <span className="font-mono text-txtli-ink">{countdownText}</span></p>}
+        {session.role === 'CREATOR' && <button type="button" onClick={endRoom} className="mt-4 rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">End Room for Everyone</button>}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex flex-col h-[calc(100vh-160px)] max-w-4xl mx-auto my-4 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden relative">
-      {/* Top Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
-        <div className="flex items-center gap-3">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-slate-900 font-mono">#{session.roomId}</span>
-              <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">
-                {session.role}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500">
-              {participants.length} online
-            </div>
-          </div>
+    <section className="chat-room-view flex min-h-0 flex-col bg-txtli-canvas" aria-label="Private room chat">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-txtli-border bg-white px-5 py-4 xl:min-h-[92px] xl:px-8">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="min-w-0 break-all text-[clamp(1.4rem,3vw,1.95rem)] font-bold tracking-[-0.035em] text-txtli-ink">Room #{session.roomId}</h1>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e4f5ee] px-3 py-1.5 text-[11px] font-semibold text-[#087a58]"><img src={`${asset}chat-status.svg`} alt="" className="h-1.5 w-1.5" />End-to-End Encrypted</span>
+          <span role="status" className={`text-xs font-medium ${connected ? 'text-[#087a58]' : 'text-amber-700'}`}>{rotationPending ? 'Updating room key' : connected ? 'Connected' : connectionStatus === 'CONNECTING' ? 'Connecting…' : connectionStatus === 'CLOSED' ? 'Disconnected' : 'Reconnecting…'}</span>
         </div>
-
-        <div className="flex items-center gap-3">
-          {/* Creator Countdown strictly visible to creator */}
-          {session.role === 'CREATOR' && countdownText && (
-            <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1 rounded-md text-xs font-mono font-medium">
-              <svg className="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>{countdownText}</span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowDrawer(!showDrawer)}
-            className="p-1.5 text-slate-500 hover:text-slate-800 rounded hover:bg-slate-200 transition-colors"
-            title="View participants"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-            </svg>
-          </button>
-
-          {session.role === 'CREATOR' ? (
-            <button
-              type="button"
-              onClick={endRoom}
-              className="text-xs bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded font-medium transition-colors"
-            >
-              End Room
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onLeave}
-              className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1"
-            >
-              Leave
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={copyInvite} className="pill-button h-10 px-4"><img src={`${asset}copy.svg`} alt="" />Copy Invite Link</button>
+          <button type="button" onClick={() => setShowQr(true)} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#bdd2ff] bg-white px-4 text-sm font-semibold text-txtli-blue hover:bg-txtli-active"><img src={`${asset}qr.svg`} alt="" className="h-4 w-4" />QR Code</button>
+          <button type="button" onClick={() => setShowParticipants(true)} className="inline-flex h-10 items-center rounded-full border border-txtli-border bg-white px-4 text-sm font-semibold text-txtli-ink xl:hidden">Participants ({participants.length})</button>
+          <button type="button" onClick={session.role === 'CREATOR' ? endRoom : onLeave} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#f2bac4] bg-white px-4 text-sm font-semibold text-[#b82039] hover:bg-red-50"><img src={`${asset}chat-leave.svg`} alt="" className="h-4 w-4" />{session.role === 'CREATOR' ? 'End Room' : 'Leave Room'}</button>
         </div>
-      </div>
-
-      {/* Pending Approval Requests Banner (Creator Only) */}
-      {session.role === 'CREATOR' && pendingRequests.length > 0 && (
-        <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 space-y-2">
-          {pendingRequests.map(req => (
-            <div key={req.requestId} className="flex items-center justify-between text-xs">
-              <span className="text-blue-900 font-medium">
-                Join request from <span className="font-bold">{req.displayName}</span>
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => resolveJoinRequest(req.requestId, 'APPROVE')}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-2 py-0.5 rounded text-[11px]"
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  onClick={() => resolveJoinRequest(req.requestId, 'REJECT')}
-                  className="text-slate-600 hover:bg-slate-200 px-2 py-0.5 rounded text-[11px]"
-                >
-                  Reject
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Message Feed */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {messages.length === 0 ? (
-          <div className="text-center text-slate-400 text-xs py-16">
-            Room is active and encrypted. Say hello!
-          </div>
-        ) : (
-          messages.map(msg => (
-            <div
-              key={msg.id || msg.seq}
-              className={`flex flex-col ${msg.isSelf ? 'items-end' : 'items-start'}`}
-            >
-              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] text-slate-400">
-                <span className="font-semibold text-slate-700">{msg.displayName}</span>
-                <span>&bull;</span>
-                <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-
-              {msg.isVoiceNote && msg.voiceNoteId ? (
-                <VoiceNotePlayer
-                  roomId={session.roomId}
-                  voiceNoteId={msg.voiceNoteId}
-                  durationSeconds={msg.durationSeconds}
-                  sessionToken={session.sessionToken}
-                  roomKey={epochKeys[msg.keyEpoch || 1]}
-                />
-              ) : (
-                <div
-                  className={`rounded-2xl px-4 py-2 text-sm max-w-[80%] break-words ${
-                    msg.isSelf
-                      ? 'bg-blue-600 text-white rounded-br-none'
-                      : 'bg-slate-100 text-slate-900 rounded-bl-none'
-                  }`}
-                >
-                  {msg.text}
+        {inviteFeedback && <p role="status" className="w-full text-xs text-txtli-muted">{inviteFeedback}</p>}
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-8">
+            <p className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border border-[#e1ebf6] bg-[#eef3fa] px-3 py-2 text-center text-xs text-txtli-muted"><img src={`${asset}chat-lock.svg`} alt="" className="h-3.5 w-3.5" />Private messages expire with this room.</p>
+            {session.role === 'CREATOR' && pendingRequests.length > 0 && <div className="space-y-2" aria-label="Pending join requests">
+              {pendingRequests.map(request => <div key={request.requestId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#bdd2ff] bg-txtli-active px-4 py-3 text-sm">
+                <span className="font-medium text-txtli-ink">Join request from <strong>{request.displayName}</strong></span>
+                <span className="flex gap-2"><button type="button" onClick={() => resolveJoinRequest(request.requestId, 'APPROVE')} className="pill-button h-9 px-4">Approve</button><button type="button" onClick={() => resolveJoinRequest(request.requestId, 'REJECT')} className="rounded-full border border-txtli-border bg-white px-4 text-sm font-semibold text-txtli-ink">Reject</button></span>
+              </div>)}
+            </div>}
+            {messages.length === 0 ? <p className="py-12 text-center text-sm text-txtli-muted">Room is active and encrypted. Say hello!</p> : messages.map(message => (
+              <div key={message.id || message.seq} className={`flex ${message.isSelf ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[min(80%,34rem)] break-words rounded-2xl border px-4 py-3 text-sm shadow-sm ${message.isSelf ? 'rounded-br-sm border-txtli-blue bg-txtli-blue text-white' : 'rounded-bl-sm border-txtli-border bg-white text-txtli-ink'}`}>
+                  {!message.isSelf && <p className="mb-1 text-xs font-bold">{message.displayName}</p>}
+                  {message.isVoiceNote && message.voiceNoteId
+                    ? <VoiceNotePlayer roomId={session.roomId} voiceNoteId={message.voiceNoteId} durationSeconds={message.durationSeconds} sessionToken={session.sessionToken} roomKey={epochKeys[message.keyEpoch || 1]} />
+                    : <p className="whitespace-pre-wrap">{message.text}</p>}
+                  <p className={`mt-1 text-right text-[11px] ${message.isSelf ? 'text-white/80' : 'text-txtli-muted'}`}>{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
-              )}
-            </div>
-          ))
-        )}
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Error Bar */}
-      {error && (
-        <div className="bg-red-50 text-red-700 text-xs px-4 py-1.5 border-t border-red-200">
-          {error}
-        </div>
-      )}
-
-      {/* Bottom Input Area */}
-      <div className="p-3 border-t border-slate-200 bg-white">
-        <form onSubmit={handleSendText} className="flex items-center gap-2">
-          {isRecording ? (
-            <div className="flex-1">
-              <VoiceNoteRecorder
-                isRecording={isRecording}
-                durationSeconds={durationSeconds}
-                onStart={startRecording}
-                onStop={handleStopAndSendAudio}
-                onCancel={cancelRecording}
-              />
-            </div>
-          ) : (
-            <>
-              <VoiceNoteRecorder
-                isRecording={isRecording}
-                durationSeconds={durationSeconds}
-                onStart={startRecording}
-                onStop={handleStopAndSendAudio}
-                onCancel={cancelRecording}
-                disabled={connectionStatus !== 'CONNECTED' || rotationPending}
-              />
-
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Type an encrypted message..."
-                disabled={connectionStatus !== 'CONNECTED' || rotationPending}
-                className="form-input flex-1 py-2 text-sm"
-              />
-
-              <button
-                type="submit"
-                disabled={!inputText.trim() || connectionStatus !== 'CONNECTED' || rotationPending}
-                className="btn-primary px-4 py-2 text-xs font-semibold"
-              >
-                Send
-              </button>
-            </>
-          )}
-        </form>
-      </div>
-
-      {/* Participant Drawer Modal */}
-      {showDrawer && (
-        <div className="absolute inset-y-0 right-0 w-64 bg-white border-l border-slate-200 shadow-xl p-4 flex flex-col z-20">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h4 className="font-bold text-xs text-slate-800 uppercase tracking-wider">
-              Participants ({participants.length})
-            </h4>
-            <button
-              type="button"
-              onClick={() => setShowDrawer(false)}
-              className="text-slate-400 hover:text-slate-600 text-sm"
-            >
-              &times;
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto py-3 space-y-2">
-            {participants.map(p => (
-              <div key={p.id} className="flex items-center justify-between text-xs py-1">
-                <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${p.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                  <span className="font-medium text-slate-800">{p.displayName}</span>
-                  {p.role === 'CREATOR' && (
-                    <span className="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">Creator</span>
-                  )}
-                </div>
-
-                {session.role === 'CREATOR' && p.role === 'GUEST' && p.status === 'ACTIVE' && (
-                  <button
-                    type="button"
-                    onClick={() => ejectParticipant(p.id)}
-                    className="text-[11px] text-red-600 hover:underline"
-                  >
-                    Remove
-                  </button>
-                )}
               </div>
             ))}
+            <div ref={messagesEndRef} />
+          </div>
+          {error && <div role="alert" className="border-t border-red-200 bg-red-50 px-5 py-2 text-sm text-red-700">{error}</div>}
+          <div className="border-t border-txtli-border bg-txtli-canvas px-4 py-4 sm:px-8">
+            <form onSubmit={handleSendText} className="flex min-h-[64px] items-center gap-2 rounded-2xl border border-txtli-border bg-white p-2 shadow-[0_3px_5px_#0f21400f]">
+              {isRecording ? <div className="flex-1"><VoiceNoteRecorder isRecording={isRecording} durationSeconds={durationSeconds} onStart={startRecording} onStop={handleStopAndSendAudio} onCancel={cancelRecording} /></div> : <>
+                <VoiceNoteRecorder isRecording={isRecording} durationSeconds={durationSeconds} onStart={startRecording} onStop={handleStopAndSendAudio} onCancel={cancelRecording} disabled={!connected || rotationPending} />
+                <input type="text" value={inputText} onChange={event => setInputText(event.target.value)} placeholder="Type a private message..." aria-label="Private message" disabled={!connected || rotationPending} className="min-w-0 flex-1 bg-transparent px-1 text-sm text-txtli-ink outline-none placeholder:text-txtli-muted disabled:opacity-50" />
+                <button type="submit" disabled={!inputText.trim() || !connected || rotationPending} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-txtli-blue text-white hover:bg-[#1453c8] disabled:opacity-50" aria-label="Send message"><img src={`${asset}chat-send.svg`} alt="" className="h-5 w-5" /></button>
+              </>}
+            </form>
           </div>
         </div>
-      )}
-    </div>
+        <aside className="hidden w-[min(30%,360px)] shrink-0 border-l border-txtli-border xl:block" aria-label="Participants and room controls">{participantPanel}</aside>
+      </div>
+      {showParticipants && <div className="fixed inset-0 z-50 xl:hidden"><button type="button" onClick={() => setShowParticipants(false)} className="absolute inset-0 bg-txtli-ink/45" aria-label="Close participants" /><aside ref={participantsRef} role="dialog" aria-modal="true" className="absolute inset-y-0 right-0 w-[min(360px,92vw)] shadow-xl" aria-label="Participants and room controls">{participantPanel}</aside></div>}
+      {showQr && <Suspense fallback={null}><ChatQrModal url={inviteUrl} pasteId={session.roomId} onClose={closeQr} /></Suspense>}
+    </section>
   );
 }

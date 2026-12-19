@@ -102,12 +102,12 @@ export function VoiceNotePlayer({
   };
 
   return (
-    <div className="flex items-center gap-3 bg-slate-100 rounded-full px-4 py-2 w-full max-w-[280px]">
+    <div className="flex w-full max-w-[280px] items-center gap-3 rounded-full bg-[#eff4f9] px-4 py-2 text-txtli-ink">
       <button
         type="button"
         onClick={handlePlayToggle}
         disabled={isLoading}
-        className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center hover:bg-blue-700 transition-colors disabled:opacity-50 shrink-0"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-txtli-blue text-white transition-colors hover:bg-[#1453c8] disabled:opacity-50"
         aria-label={isPlaying ? 'Pause voice note' : 'Play voice note'}
       >
         {isLoading ? (

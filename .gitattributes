@@ -1,0 +1,5 @@
+migrations/supabase/0009_private_chat.sql text eol=lf
+migrations/supabase/0010_chat_least_privilege_role_production.sql -text
+migrations/supabase/0011_private_voice_metadata_integrity.sql text eol=lf
+migrations/supabase/0011_voice_guard_api_role_revoke_production.sql text eol=lf
+.env.production text eol=lf

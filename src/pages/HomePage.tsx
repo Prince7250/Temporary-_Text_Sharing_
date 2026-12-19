@@ -6,7 +6,6 @@ import { TextEditor } from '../components/TextEditor';
 import { ExpirationSelector } from '../components/ExpirationSelector';
 import { ViewLimitSelector } from '../components/ViewLimitSelector';
 import { PasswordSelector } from '../components/PasswordSelector';
-import { CreateButton } from '../components/CreateButton';
 import { ResultCard } from '../components/ResultCard';
 import { EditConfirmDialog } from '../components/EditConfirmDialog';
 import { useCreatePaste } from '../hooks/useCreatePaste';
@@ -15,27 +14,26 @@ import type { ExpirationValue, ViewLimitValue } from '../config/app';
 import { formatCharacterCount, formatByteSize } from '../lib/format';
 import { creatorStore } from '../lib/creatorStore';
 import { useByteSize } from '../hooks/useByteSize';
-import { PrivateChatSection } from '../chat/components/PrivateChatSection';
 
 const QrModal = lazy(() => import('../components/QrModal').then(m => ({ default: m.QrModal })));
 
 export function HomePage() {
   useSEO({
-    title: 'Txtli — Share Text Privately, in Seconds',
+    title: 'Temporary Text — Txtli',
     exactTitle: true,
-    canonicalPath: '/'
+    canonicalPath: '/app/text'
   });
 
   const navigate = useNavigate();
   const location = useLocation();
   const navType = useNavigationType();
 
-  const isCreatorRoute = location.pathname !== '/';
-  const shouldRestoreDraft = location.pathname === '/' && navType === 'POP';
+  const isCreatorRoute = location.pathname !== '/app/text';
+  const shouldRestoreDraft = location.pathname === '/app/text' && navType === 'POP';
   const activeState = (isCreatorRoute || shouldRestoreDraft) ? creatorStore.get() : null;
 
-  // Track if user navigated back to '/' after creating a paste, requiring confirmation
-  const returningCreatedPasteId = (location.pathname === '/' && navType === 'POP' && activeState?.id) ? activeState.id : null;
+  // Track if the creator navigated back to the editor after creating a paste.
+  const returningCreatedPasteId = (location.pathname === '/app/text' && navType === 'POP' && activeState?.id) ? activeState.id : null;
   const [pendingReturnPasteId, setPendingReturnPasteId] = useState<string | null>(returningCreatedPasteId);
 
   const [content, setContent] = useState(activeState?.content || '');
@@ -55,9 +53,9 @@ export function HomePage() {
 
   // Synchronize pending confirmation state if navigation or activeState changes
   useEffect(() => {
-    if (location.pathname === '/' && navType === 'POP' && activeState?.id) {
+    if (location.pathname === '/app/text' && navType === 'POP' && activeState?.id) {
       setPendingReturnPasteId(activeState.id);
-    } else if (location.pathname !== '/') {
+    } else if (location.pathname !== '/app/text') {
       setPendingReturnPasteId(null);
     }
   }, [location.pathname, navType, activeState?.id]);
@@ -65,7 +63,7 @@ export function HomePage() {
   // Sync draft to store so it survives navigations to other pages (like /faq),
   // but only when not currently presenting a back-button confirmation for an existing paste
   useEffect(() => {
-    if (!isCreated && location.pathname === '/' && !pendingReturnPasteId) {
+    if (!isCreated && location.pathname === '/app/text' && !pendingReturnPasteId) {
       creatorStore.set({
         id: '', // Empty ID signifies a draft
         content,
@@ -79,7 +77,7 @@ export function HomePage() {
 
   // Handle clearing state when navigating to home via PUSH (e.g. clicking logo)
   useEffect(() => {
-    if (location.pathname === '/') {
+    if (location.pathname === '/app/text') {
       if (navType !== 'POP') {
         creatorStore.set(null);
         setContent('');
@@ -141,7 +139,7 @@ export function HomePage() {
 
   const handleCreateAnother = useCallback(() => {
     creatorStore.set(null);
-    navigate('/');
+    navigate('/app/text');
   }, [navigate]);
 
   const handleContentChange = useCallback((value: string) => {
@@ -149,48 +147,35 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="mx-auto pt-[32px] pb-[16px] w-[calc(100%-24px)] md:w-[calc(100%-40px)] lg:w-[calc(100%-56px)] max-w-[1150px]">
-      <h1 className="sr-only">Txtli — Temporary Text Sharing</h1>
-      
-      <div>
-        <TextEditor 
-          value={content} 
-          onChange={handleContentChange} 
-          disabled={loading || isCreated || !!pendingReturnPasteId} 
-          onSubmit={handleCreate} 
+    <div className="web-text-workspace space-y-[26px]">
+      <header className="flex items-center gap-4">
+        <span className="flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-2xl bg-txtli-active">
+          <img src="/figma-ui/text-page.svg" alt="" className="h-[30px] w-[30px]" />
+        </span>
+        <div>
+          <h1 className="text-[clamp(2rem,4vw,2.5rem)] font-bold leading-tight tracking-[-0.04em] text-txtli-ink">Temporary Text</h1>
+          <p className="mt-1 text-[15px] leading-[23px] text-txtli-muted">Text is stored in the cloud until it expires or is deleted after reading. No account needed.</p>
+        </div>
+      </header>
+
+      <section className="workspace-card p-5 sm:p-6" aria-label="Create a temporary text link">
+        <label htmlFor="paste-editor" className="mb-2.5 block text-sm font-semibold text-txtli-ink">Message</label>
+        <TextEditor
+          value={content}
+          onChange={handleContentChange}
+          disabled={loading || isCreated || !!pendingReturnPasteId}
+          onSubmit={handleCreate}
           onError={setEditorError}
         />
-        
-        <div
-          id="editor-info"
-          className="flex items-center justify-between text-[13px] text-slate-400 px-1 mt-[6px]"
-        >
+        <div id="editor-info" className="mt-2 flex items-center justify-between gap-3 text-xs text-[#546883]">
           <span>{formatCharacterCount(content.length)}</span>
-          <span className={isOverLimit ? 'text-red-600 font-medium' : ''}>
-            {formatByteSize(byteSize)}
-            {isOverLimit && ` - exceeds ${formatByteSize(APP_CONFIG.maxContentSize)} limit`}
-          </span>
+          <span className={isOverLimit ? 'font-medium text-red-600' : ''}>{formatByteSize(byteSize)}{isOverLimit && ` — exceeds ${formatByteSize(APP_CONFIG.maxContentSize)} limit`}</span>
         </div>
-      </div>
 
-      {!isCreated && (
-        <div className="mt-[20px]">
-          <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
-            <div className="flex items-center h-[38px]">
-              <ExpirationSelector
-                value={expiration}
-                onChange={setExpiration}
-                disabled={loading}
-              />
-            </div>
-            <div className="flex items-center h-[38px]">
-              <ViewLimitSelector
-                value={viewLimit}
-                onChange={setViewLimit}
-                disabled={loading}
-              />
-            </div>
-            <div className="lg:ml-2 mt-2 lg:mt-[9px]">
+        {!isCreated && (
+          <>
+            <div className="web-text-options mt-5 flex flex-wrap items-start gap-x-6 gap-y-4 xl:items-center">
+              <ExpirationSelector value={expiration} onChange={setExpiration} disabled={loading} />
               <PasswordSelector
                 password={password}
                 onChange={setPassword}
@@ -200,29 +185,24 @@ export function HomePage() {
                 onConfirmationChange={setConfirmPassword}
                 disabled={loading}
               />
+              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-sm font-medium text-txtli-ink">
+                <input type="checkbox" className="form-checkbox" checked={viewLimit === 1} onChange={event => setViewLimit(event.target.checked ? 1 : null)} disabled={loading} />
+                <span>Burn after reading <span className="block text-xs font-normal text-txtli-muted">(One-time view)</span></span>
+              </label>
+              <button type="button" onClick={handleCreate} disabled={isEmpty || isOverLimit || isPasswordInvalid || loading} className="pill-button ml-auto disabled:cursor-not-allowed disabled:opacity-50">
+                {loading ? 'Creating...' : 'Create Share Link'} <img src="/figma-ui/arrow-right.svg" alt="" />
+              </button>
             </div>
-          </div>
-          
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 mt-[22px]">
-            <CreateButton
-              onClick={handleCreate}
-              loading={loading}
-              disabled={isEmpty || isOverLimit || isPasswordInvalid}
-            />
-            <div className="flex flex-col gap-1">
-              <p className="text-[14px] text-slate-500">
-                By creating a link, you agree to our <a href="/terms" className="text-blue-600 hover:underline">Terms of Service</a>.
-              </p>
-              <p className="text-[12px] text-slate-400 hidden sm:block">
-                <kbd className="font-sans">Ctrl</kbd>+<kbd className="font-sans">Enter</kbd> to create
-              </p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-txtli-border pt-4">
+              <ViewLimitSelector value={viewLimit} onChange={setViewLimit} disabled={loading} />
+              <p className="text-xs text-txtli-muted">By creating a link, you agree to our <a href="/terms" className="inline-flex min-h-6 items-center font-medium text-txtli-blue hover:underline">Terms of Service</a>. <span className="hidden sm:inline">Ctrl+Enter to create.</span></p>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </section>
 
       {(error || isOverLimit || editorError) && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 mt-[20px]" role="alert">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3" role="alert">
           <p className="text-sm text-red-700">
             {editorError || (isOverLimit ? "Text is too large. Maximum size is 1 MB." : error)}
           </p>
@@ -230,9 +210,10 @@ export function HomePage() {
       )}
 
       {result && (
-        <div className="mt-[20px]">
+        <div>
           <ResultCard
             id={result.id}
+            expiresAt={result.expiresAt}
             isProtected={activeState?.isProtected}
             viewLimit={activeState?.viewLimit}
             onCreateAnother={handleCreateAnother}
@@ -257,8 +238,6 @@ export function HomePage() {
           onKeepExisting={handleKeepExisting}
         />
       )}
-
-      <PrivateChatSection />
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
         "@context": "https://schema.org",

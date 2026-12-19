@@ -1,6 +1,7 @@
 import { isParticipantId } from '../sessionIdentity';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   deriveKeysFromPassword,
   generateRoomMasterKey,
@@ -17,6 +18,8 @@ interface CreateRoomModalProps {
 
 export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
   const navigate = useNavigate();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(isOpen, dialogRef, onClose);
 
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -138,11 +141,12 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-txtli-ink/55 p-4" role="dialog" aria-modal="true" aria-label="Create private room">
+      <div ref={dialogRef} className="chat-entry-card relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-txtli-border bg-white p-6 shadow-xl sm:p-8">
         <button
           type="button"
           onClick={onClose}
+          data-dialog-initial-focus
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
           aria-label="Close"
         >
@@ -159,14 +163,14 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
               </svg>
             </div>
 
-            <h3 className="text-lg font-bold text-slate-900 text-center mb-1">
+            <h3 className="text-2xl font-bold text-txtli-ink text-center mb-1">
               Private Room Created!
             </h3>
             <p className="text-xs text-slate-500 text-center mb-5">
               Save your Master Recovery Key below. Because Txtli has zero accounts, this is the only way to retain creator privileges if your browser is closed.
             </p>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4">
+            <div className="bg-txtli-canvas border border-txtli-border rounded-xl p-3 mb-4">
               <div className="text-[11px] font-mono text-slate-800 break-all select-all font-semibold">
                 {recoverySecret}
               </div>
@@ -191,11 +195,11 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
           </div>
         ) : (
           <form onSubmit={handleCreate}>
-            <h3 className="text-lg font-bold text-slate-900 mb-1">
-              Create Temporary Private Chat
+            <h3 className="text-2xl font-bold text-txtli-ink mb-1">
+              Create Private Room
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              End-to-end encrypted, self-destructing room for live text and voice.
+              End-to-end encrypted text and voice in a temporary room.
             </p>
 
             {error && (
@@ -206,10 +210,11 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
 
             <div className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="chat-create-name" className="block text-xs font-semibold text-slate-700 mb-1">
                   Your Display Name
                 </label>
                 <input
+                  id="chat-create-name"
                   type="text"
                   required
                   value={displayName}
@@ -221,10 +226,11 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="chat-create-password" className="block text-xs font-semibold text-slate-700 mb-1">
                   Room Password <span className="text-slate-400 font-normal">(required for entry)</span>
                 </label>
                 <input
+                  id="chat-create-password"
                   type="password"
                   required
                   value={password}
@@ -235,13 +241,14 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <fieldset>
+                <legend className="block text-xs font-semibold text-slate-700 mb-1">
                   Join Mode
-                </label>
+                </legend>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    aria-pressed={joinMode === 'DIRECT'}
                     onClick={() => setJoinMode('DIRECT')}
                     className={`py-1.5 px-3 rounded text-xs font-medium border text-center transition-colors ${
                       joinMode === 'DIRECT'
@@ -253,6 +260,7 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={joinMode === 'APPROVAL'}
                     onClick={() => setJoinMode('APPROVAL')}
                     className={`py-1.5 px-3 rounded text-xs font-medium border text-center transition-colors ${
                       joinMode === 'APPROVAL'
@@ -263,14 +271,15 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
                     Creator Approval
                   </button>
                 </div>
-              </div>
+              </fieldset>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label htmlFor="chat-create-expiration" className="block text-xs font-semibold text-slate-700 mb-1">
                     Self-Destruct
                   </label>
                   <select
+                    id="chat-create-expiration"
                     value={expiration}
                     onChange={(e: any) => setExpiration(e.target.value)}
                     className="form-select text-xs w-full py-1.5"
@@ -283,10 +292,11 @@ export function CreateRoomModal({ isOpen, onClose }: CreateRoomModalProps) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label htmlFor="chat-create-capacity" className="block text-xs font-semibold text-slate-700 mb-1">
                     Max Capacity: {capacity}
                   </label>
                   <input
+                    id="chat-create-capacity"
                     type="range"
                     min={2}
                     max={20}

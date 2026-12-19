@@ -1,0 +1,80 @@
+diff --git a/migrations/supabase/0010_chat_least_privilege_role.sql b/migrations/supabase/0010_chat_least_privilege_role_production.sql
+index a4c17e5..f155511 100644
+--- a/migrations/supabase/0010_chat_least_privilege_role.sql
++++ b/migrations/supabase/0010_chat_least_privilege_role_production.sql
+@@ -1,6 +1,6 @@
+ -- ==============================================================================
+--- Txtli Database Migration: 0010_chat_least_privilege_role.sql
+--- Status: REVIEW DRAFT ONLY — DO NOT EXECUTE AUTONOMOUSLY IN PRODUCTION
++-- Txtli Database Migration: 0010_chat_least_privilege_role_production.sql
++-- Status: PRODUCTION REVISION — REQUIRES EXACT OWNER APPROVAL
+ -- Target: Supabase PostgreSQL (Staging: plmzzxhldmlydbkdyjiz / Prod: mrdbfqqwzvnbfyivmbmh)
+ -- Description: Creates dedicated, least-privileged txtli_chat_app role,
+ --              establishes zero-privilege isolation against Paste Service,
+@@ -59,48 +59,9 @@ BEGIN
+ END
+ $$;
+ 
+--- 4. Default Privileges Hardening: Prevent future tables from leaking to API roles or txtli_chat_app
+--- Explicitly cover table-creator role (postgres) and current session.
+--- NOTE ON SUPABASE PERMISSIONS: In Supabase, the tenant role 'postgres' can only alter default privileges
+--- for objects created by itself (FOR ROLE postgres or current user). 'postgres' is NOT a member of 'supabase_admin'
+--- and cannot alter default privileges for objects created by 'supabase_admin'.
+-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM txtli_chat_app;
+-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM txtli_chat_app;
+-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON ROUTINES FROM txtli_chat_app;
+-
+-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM txtli_chat_app;
+-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM txtli_chat_app;
+-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM txtli_chat_app;
+-
+-DO $$
+-BEGIN
+-  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON ROUTINES FROM anon';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM anon';
+-  END IF;
+-  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON ROUTINES FROM authenticated';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM authenticated';
+-  END IF;
+-  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'service_role') THEN
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM service_role';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM service_role';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON ROUTINES FROM service_role';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM service_role';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM service_role';
+-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM service_role';
+-  END IF;
+-END
+-$$;
+-
++-- 4. Preserve existing database-wide and public-schema default privileges.
++-- The Chat tables are restricted by explicit per-object REVOKE below.
++
+ -- 5. Granular Least-Privilege Grants on Private Chat Tables
+ -- A. private_rooms: Lifecycle management with column-level UPDATE restriction
+ -- CRITICAL SECURITY REQUIREMENT (Stage 24D):
+@@ -273,5 +234,13 @@ CREATE TRIGGER trg_prevent_participants_update
+   FOR EACH ROW
+   EXECUTE FUNCTION public.prevent_private_participants_immutability_violation();
+ 
+--- 8. Documentation Annotation
++-- 8. Restrict direct invocation of the two Chat-only trigger routines.
++-- Supabase public-schema defaults grant EXECUTE to API roles on new routines;
++-- trigger execution itself does not require those roles to call the functions.
++REVOKE ALL ON FUNCTION public.prevent_private_rooms_immutability_violation() FROM PUBLIC;
++REVOKE ALL ON FUNCTION public.prevent_private_rooms_immutability_violation() FROM anon, authenticated, service_role, txtli_chat_app;
++REVOKE ALL ON FUNCTION public.prevent_private_participants_immutability_violation() FROM PUBLIC;
++REVOKE ALL ON FUNCTION public.prevent_private_participants_immutability_violation() FROM anon, authenticated, service_role, txtli_chat_app;
++
++-- 9. Documentation Annotation
+ COMMENT ON ROLE txtli_chat_app IS 'Dedicated least-privilege role for Txtli Private Chat transaction pooler';

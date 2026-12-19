@@ -1,95 +1,72 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { trackEvent } from '../lib/analytics';
 
 interface ResultCardProps {
   id: string;
+  expiresAt?: string | null;
   isProtected?: boolean;
   viewLimit?: number | null;
   onCreateAnother: () => void;
   onGenerateQr: () => void;
 }
 
-export function ResultCard({ id, isProtected, viewLimit, onCreateAnother, onGenerateQr }: ResultCardProps) {
+function expiryLabel(expiresAt: string | null | undefined, now: number): string {
+  if (!expiresAt) return 'No expiry';
+  const end = Date.parse(expiresAt);
+  if (!Number.isFinite(end)) return 'Expiry unavailable';
+  const seconds = Math.max(0, Math.ceil((end - now) / 1000));
+  if (seconds === 0) return 'Expired';
+  if (seconds >= 3600) return `Expires in ${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  return `Expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function ResultCard({ id, expiresAt, isProtected, viewLimit, onCreateAnother, onGenerateQr }: ResultCardProps) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const url = `${window.location.origin}/${id}`;
 
-  const copy = async (text: string) => {
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+
+  const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(url);
       trackEvent('copy_link');
       setCopied(true);
       setCopyFailed(false);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopyFailed(true);
     }
   };
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 sm:p-6 animate-in fade-in slide-in-from-bottom-4 duration-300 mt-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h2 className="text-lg font-medium text-gray-900">Your link is ready</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {viewLimit === 1 && (
-            <span className="badge bg-orange-50 text-orange-700 ring-orange-700/10">
-              🔥 Burn after reading
-            </span>
-          )}
-          {viewLimit !== null && viewLimit !== undefined && viewLimit > 1 && (
-            <span className="badge bg-gray-100 text-gray-700 ring-gray-700/10">
-              {viewLimit} views remaining
-            </span>
-          )}
-          {isProtected && (
-            <span className="badge bg-blue-50 text-blue-700 ring-blue-700/10">
-              <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
-              </svg>
-              Password Protected
-            </span>
-          )}
+    <section className="rounded-2xl border border-[#d5e4fc] bg-txtli-active px-5 py-[18px]" aria-label="Share link ready">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[15px] font-semibold text-txtli-ink">Your share link is ready</h2>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {isProtected && <span className="rounded-full bg-white px-2.5 py-1 text-[#1453c8]">Password protected</span>}
+          {viewLimit === 1 && <span className="rounded-full bg-white px-2.5 py-1 text-[#1453c8]">Burn after reading</span>}
+          {viewLimit !== null && viewLimit !== undefined && viewLimit > 1 && <span className="rounded-full bg-white px-2.5 py-1 text-[#1453c8]">{viewLimit} views maximum</span>}
         </div>
       </div>
-      
-      <div className="mt-4 flex flex-col sm:flex-row items-start gap-3">
-        <div className="flex w-full sm:flex-1 items-center gap-2 rounded-md border border-gray-300 bg-white p-1 shadow-sm h-10">
-          <input type="text" readOnly value={url} aria-label="Shareable paste link"
-            onFocus={(event) => event.currentTarget.select()}
-            className="min-w-0 flex-1 truncate px-3 py-1 text-sm font-medium text-gray-900 bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
-          <button
-            type="button"
-            onClick={() => copy(url)}
-            className="btn-primary flex-shrink-0 px-4 py-1.5 text-sm h-full"
-          >
-            {copied ? 'Copied!' : 'Copy Link'}
-          </button>
+      <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <div className="flex h-[42px] min-w-0 flex-[1_1_260px] items-center gap-2 rounded-[9px] border border-[#c9dcfa] bg-[#f7faff] px-3">
+          <img src="/figma-ui/link.svg" alt="" className="h-[17px] w-[17px] shrink-0" />
+          <input type="text" readOnly value={url} aria-label="Shareable paste link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 truncate bg-transparent font-['IBM_Plex_Mono'] text-sm font-medium text-txtli-ink outline-none" />
         </div>
-        
-        <div className="flex w-full sm:w-auto items-center gap-3">
-          <button
-            type="button"
-            onClick={onGenerateQr}
-            className="btn-secondary flex-1 sm:flex-none gap-2 px-4 h-10 text-sm"
-          >
-            <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-            </svg>
-            <span className="hidden sm:inline">QR Code</span>
-            <span className="sm:hidden">Generate QR Code</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCreateAnother}
-            className="btn-secondary flex-1 sm:flex-none px-4 h-10 text-sm"
-          >
-            New Paste
-          </button>
-        </div>
+        <button type="button" onClick={copy} className="pill-button h-10 gap-2 px-[15px]"><img src="/figma-ui/copy.svg" alt="" />{copied ? 'Copied!' : 'Copy Link'}</button>
+        <button type="button" onClick={onGenerateQr} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#bed3fa] bg-white px-[15px] text-sm font-semibold text-[#1453c8] hover:bg-[#f7faff]"><img src="/figma-ui/qr.svg" alt="" className="h-4 w-4" />Show QR</button>
+        <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#e9f8f1] px-3 text-xs font-semibold text-[#087a58]" aria-live="polite"><img src="/figma-ui/expiry-dot.svg" alt="" className="h-[7px] w-[7px]" />{expiryLabel(expiresAt, now)}</span>
+        <button type="button" onClick={onCreateAnother} className="text-xs font-semibold text-[#1453c8] hover:underline">New Paste</button>
       </div>
-      <p role={copyFailed ? 'alert' : 'status'} className={`mt-2 text-xs ${copyFailed ? 'text-red-700' : 'text-green-700'}`}>
+      <p role={copyFailed ? 'alert' : 'status'} className={`mt-2 text-xs ${copyFailed ? 'text-red-700' : 'text-[#087a58]'}`}>
         {copyFailed ? 'Could not copy automatically. Select the link above and copy it manually.' : copied ? 'Link copied to clipboard.' : ''}
       </p>
-    </div>
+    </section>
   );
 }

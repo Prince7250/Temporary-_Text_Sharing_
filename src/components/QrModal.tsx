@@ -14,6 +14,8 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
   const { copied, copy } = useClipboard();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   // Generate composite high-resolution QR code
   useEffect(() => {
@@ -75,11 +77,12 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
 
   // Focus trap and escape key
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
       // Basic focus trap
       if (e.key === 'Tab' && dialogRef.current) {
@@ -99,13 +102,15 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
     };
 
     document.addEventListener('keydown', handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const handleBackdropClick = useCallback((e: React.MouseEvent) => {
     if (e.target === e.currentTarget) onClose();
@@ -123,7 +128,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1f4d]/60 p-4"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -131,15 +136,15 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
     >
       <div
         ref={dialogRef}
-        className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden"
+        className="bg-white rounded-2xl border border-txtli-border shadow-xl w-full max-w-sm overflow-hidden"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-          <h2 className="text-lg font-semibold text-gray-900">QR Code</h2>
+          <h2 className="text-lg font-semibold text-txtli-ink">Share with a QR code</h2>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
             aria-label="Close"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -168,7 +173,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
 
           <div className="flex flex-col items-center gap-2 w-full">
             <p className="text-[13px] font-medium text-gray-500">
-              Scan to open the shared text
+              Scan to open this link
             </p>
             <code className="text-xs text-gray-600 bg-gray-50 rounded-md px-3 py-2 max-w-full truncate block border border-gray-200" title={url}>
               {url}
@@ -181,7 +186,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
             type="button"
             onClick={handleDownload}
             disabled={!dataUrl}
-            className="btn-primary flex-1 gap-2 px-4 py-2 text-sm"
+            className="btn-primary min-h-11 flex-1 gap-2 px-4 py-2 text-sm"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -191,7 +196,7 @@ export function QrModal({ url, pasteId, onClose }: QrModalProps) {
           <button
             type="button"
             onClick={() => copy(url)}
-            className="btn-secondary flex-1 gap-2 px-4 py-2 text-sm"
+            className="btn-secondary min-h-11 flex-1 gap-2 px-4 py-2 text-sm"
           >
             {copied ? 'Copied!' : 'Copy Link'}
           </button>
